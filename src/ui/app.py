@@ -96,14 +96,145 @@ html, body, [class*="css"] {
 
 /* Frosted Pearl Multicolor Sidebar */
 [data-testid="stSidebar"] {
+    background:
+        radial-gradient(circle at 15% 8%, rgba(99, 102, 241, 0.16) 0%, transparent 45%),
+        radial-gradient(circle at 85% 92%, rgba(236, 72, 153, 0.14) 0%, transparent 45%),
+        linear-gradient(
+            180deg,
+            rgba(255, 255, 255, 0.94) 0%,
+            rgba(238, 242, 255, 0.90) 50%,
+            rgba(240, 253, 250, 0.92) 100%
+        );
+    border-right: 2px solid rgba(99, 102, 241, 0.24);
+    box-shadow: 6px 0 30px rgba(99, 102, 241, 0.12);
+}
+
+.sb-brand {
+    background: linear-gradient(135deg, #4F46E5 0%, #7C3AED 52%, #EC4899 100%);
+    background-size: 180% 180%;
+    animation: heroShift 9s ease infinite;
+    border-radius: 18px;
+    padding: 0.95rem 1.05rem;
+    color: #FFFFFF;
+    margin-bottom: 0.95rem;
+    box-shadow:
+        0 10px 26px rgba(99, 102, 241, 0.32),
+        0 0 22px rgba(236, 72, 153, 0.22);
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    transition: transform 0.22s ease, box-shadow 0.22s ease;
+}
+.sb-brand:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 14px 32px rgba(124, 58, 237, 0.40);
+}
+.sb-brand-title {
+    font-size: 1.08rem;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    margin: 0;
+}
+.sb-brand-sub {
+    font-size: 0.76rem;
+    opacity: 0.92;
+    margin-top: 0.22rem;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+.live-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    display: inline-block;
+    animation: softPulse 1.8s infinite;
+}
+
+.sb-sec-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.73rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    padding: 0.25rem 0.7rem;
+    border-radius: 999px;
+    margin: 0.35rem 0 0.55rem 0;
+    color: #4338CA;
+    background: linear-gradient(90deg, rgba(99,102,241,0.14), rgba(236,72,153,0.12));
+    border: 1px solid rgba(99, 102, 241, 0.25);
+}
+
+.sb-profile-card {
+    background: rgba(255, 255, 255, 0.88);
+    border-radius: 14px;
+    padding: 0.7rem 0.85rem;
+    margin: 0.45rem 0 0.75rem 0;
+    border: 1px solid rgba(99, 102, 241, 0.24);
+    box-shadow: 0 6px 18px rgba(99, 102, 241, 0.10);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.sb-profile-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 24px rgba(236, 72, 153, 0.16);
+}
+.sb-thread-pill {
+    background: linear-gradient(90deg, rgba(238,242,255,0.95), rgba(236,254,255,0.95));
+    border: 1px solid rgba(99, 102, 241, 0.28);
+    border-radius: 12px;
+    padding: 0.42rem 0.65rem;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #3730A3;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+[data-testid="stSidebar"] [data-baseweb="select"] > div,
+[data-testid="stSidebar"] input {
+    border-radius: 12px !important;
+    border: 1px solid rgba(99, 102, 241, 0.25) !important;
+    background: rgba(255, 255, 255, 0.90) !important;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease !important;
+}
+[data-testid="stSidebar"] [data-baseweb="select"] > div:hover,
+[data-testid="stSidebar"] input:hover {
+    border-color: #EC4899 !important;
+    box-shadow: 0 0 12px rgba(236, 72, 153, 0.18) !important;
+}
+
+[data-testid="stSidebar"] .stButton > button {
+    justify-content: flex-start !important;
+    text-align: left !important;
+    border-left: 4px solid #6366F1 !important;
     background: linear-gradient(
-        180deg,
-        rgba(255, 255, 255, 0.92) 0%,
-        rgba(238, 242, 255, 0.88) 50%,
-        rgba(240, 253, 250, 0.90) 100%
-    );
-    border-right: 2px solid rgba(99, 102, 241, 0.22);
-    box-shadow: 4px 0 28px rgba(99, 102, 241, 0.12);
+        90deg,
+        rgba(255, 255, 255, 0.95) 0%,
+        rgba(238, 242, 255, 0.86) 100%
+    ) !important;
+}
+[data-testid="stSidebar"] .stButton > button:hover {
+    border-left-color: #EC4899 !important;
+    transform: translateX(4px) scale(1.01) !important;
+    background: linear-gradient(
+        90deg,
+        rgba(238, 242, 255, 0.98) 0%,
+        rgba(253, 242, 248, 0.96) 100%
+    ) !important;
+}
+
+.sb-footer-card {
+    margin-top: 0.85rem;
+    padding: 0.65rem 0.8rem;
+    border-radius: 14px;
+    background: linear-gradient(135deg, rgba(16,185,129,0.14), rgba(6,182,212,0.14));
+    border: 1px solid rgba(16, 185, 129, 0.35);
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: #065F46;
+    text-align: center;
 }
 
 /* Prismatic Glowing Hero Banner with Shimmer */
@@ -902,10 +1033,25 @@ if st.session_state.pending_toast:
 
 # ---------------- Sidebar ----------------
 with st.sidebar:
-    st.markdown("### 🌈 Control Plane")
     default_api = os.getenv("API_BASE_URL", "http://localhost:8000")
     api_online, ready_info = _check_live_api(default_api)
 
+    dot_color = "#34D399" if api_online else "#22D3EE"
+    sb_status_txt = "Supabase + Gateway Live" if api_online else "Embedded Sandbox Ready"
+    st.markdown(
+        f"""
+        <div class="sb-brand">
+          <div class="sb-brand-title">🌈 ShopEase Control Plane</div>
+          <div class="sb-brand-sub">
+            <span class="live-dot" style="background:{dot_color};"></span>
+            <span>{sb_status_txt}</span>
+          </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    st.markdown('<div class="sb-sec-title">⚡ Engine & Brain</div>', unsafe_allow_html=True)
     mode_options = (
         ["Live FastAPI Gateway", "Embedded Sandbox (In-Process)"]
         if api_online
@@ -925,8 +1071,7 @@ with st.sidebar:
     st.session_state.llm_provider_choice = llm_choice
     active_llm_label = describe_chat_model(Settings(llm_provider=llm_choice))
 
-    st.divider()
-    st.markdown("### 👤 Customer Context")
+    st.markdown('<div class="sb-sec-title">👤 Customer Identity</div>', unsafe_allow_html=True)
     customer_choice = st.selectbox(
         "Active Customer",
         ["cust_101 — Aarav Mehta (VIP)", "cust_102 — Maya Lin (Standard)"],
@@ -937,9 +1082,37 @@ with st.sidebar:
         ["TKT-5001", "TKT-5002", "TKT-5003", ""],
     )
 
-    col_t1, col_t2 = st.columns([2, 1])
+    cust_orders = [o for o in SEED_ORDERS if o["customer_id"] == customer_id]
+    cust_tickets = [t for t in SEED_TICKETS if t["customer_id"] == customer_id]
+    tier_badge = "👑 VIP TIER" if customer_id == "cust_101" else "⭐ STANDARD"
+    tier_color = "#7C3AED" if customer_id == "cust_101" else "#0891B2"
+    st.markdown(
+        f"""
+        <div class="sb-profile-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span style="font-weight:800;font-size:0.84rem;color:#0F172A;">
+              {customer_choice.split(" — ")[1].split(" (")[0]}
+            </span>
+            <span style="font-size:0.70rem;font-weight:800;color:#FFFFFF;
+              background:{tier_color};padding:0.15rem 0.5rem;border-radius:999px;">
+              {tier_badge}
+            </span>
+          </div>
+          <div style="font-size:0.75rem;color:#475569;margin-top:0.35rem;">
+            📦 {len(cust_orders)} Orders • 🎫 {len(cust_tickets)} Tickets
+          </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    col_t1, col_t2 = st.columns([2.1, 1])
     with col_t1:
-        st.caption(f"Thread: `{st.session_state.thread_id}`")
+        st.markdown(
+            f'<div class="sb-thread-pill" title="Active LangGraph Thread ID">'
+            f"🧵 {st.session_state.thread_id}</div>",
+            unsafe_allow_html=True,
+        )
     with col_t2:
         if st.button("New", width="stretch"):
             st.session_state.thread_id = f"th-ui-{uuid.uuid4().hex[:6]}"
@@ -950,8 +1123,7 @@ with st.sidebar:
             st.session_state.pending_toast = ("Started a fresh conversation thread!", "🆕")
             st.rerun()
 
-    st.divider()
-    st.markdown("### ⚡ Quick Demo Prompts")
+    st.markdown('<div class="sb-sec-title">🚀 Quick Missions</div>', unsafe_allow_html=True)
     quick_prompts = [
         ("📦 Track ORD-1001", "Where is my order ORD-1001?"),
         ("📜 Refund Policy", "What is your refund policy?"),
@@ -967,6 +1139,13 @@ with st.sidebar:
     for label, prompt_text in quick_prompts:
         if st.button(label, width="stretch"):
             queued_prompt = prompt_text
+
+    st.markdown(
+        '<div class="sb-footer-card">'
+        "🛡️ 9 MCP Tools Armed • Code-Level HITL Active"
+        "</div>",
+        unsafe_allow_html=True,
+    )
 
 # ---------------- Hero Header ----------------
 pending_list = _fetch_approvals(runtime_mode, api_base_url, "pending")
