@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+import uvicorn
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
@@ -85,3 +87,14 @@ def create_app(container_override: AppContainer | None = None) -> FastAPI:
 
 
 app = create_app()
+
+
+def main() -> None:
+    """Run FastAPI with SelectorEventLoop for Windows + psycopg async compatibility."""
+    config = uvicorn.Config(app, host="0.0.0.0", port=8000)
+    server = uvicorn.Server(config)
+    asyncio.run(server.serve(), loop_factory=asyncio.SelectorEventLoop)
+
+
+if __name__ == "__main__":
+    main()
