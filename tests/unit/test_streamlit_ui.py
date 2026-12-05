@@ -18,7 +18,7 @@ def test_streamlit_app_renders_and_runs_interactive_flows(
     at.run()
     assert not at.exception
 
-    # Click "📦 Track ORD-1001" quick demo button in sidebar.
+    # 1. Click "📦 Track ORD-1001" quick demo button in sidebar.
     track_btn = next(b for b in at.sidebar.button if "Track ORD-1001" in b.label)
     track_btn.click().run()
     assert not at.exception
@@ -27,16 +27,40 @@ def test_streamlit_app_renders_and_runs_interactive_flows(
     assert any("ORD-1001" in t for t in chat_texts)
     assert any("1Z999AA10123456784" in t for t in chat_texts)
 
-    # Trigger HITL refund pause via "💸 Refund $75 (HITL)".
+    # 2. Trigger HITL refund pause via "💸 Refund $75 (HITL)".
     refund_btn = next(b for b in at.sidebar.button if "Refund $75" in b.label)
     refund_btn.click().run()
     assert not at.exception
     assert len(at.warning) >= 1
     assert "Workflow Paused for Human Approval" in at.warning[0].value
 
-    # Approve the pending refund directly in the HITL Approvals tab.
+    # 3. Attempting a follow-up while paused returns pending warning without corrupting thread.
+    at.chat_input[0].set_value("whats the status").run()
+    assert not at.exception
+    paused_texts = [md.value for msg in at.chat_message for md in msg.markdown]
+    assert any("awaiting human approval" in t.lower() for t in paused_texts)
+
+    # 4. Reject the pending refund in HITL Approvals tab and verify rejection banner & chat!
+    reject_btn = next(b for b in at.button if "Reject" in b.label)
+    reject_btn.click().run()
+    assert not at.exception
+    assert len(at.error) >= 1
+    assert "REJECTED" in at.error[0].value
+    after_reject_texts = [md.value for msg in at.chat_message for md in msg.markdown]
+    assert any("not approved" in t.lower() for t in after_reject_texts)
+
+    # 5. Follow-up "whats the status" after rejection reflects the rejected approval!
+    at.chat_input[0].set_value("whats the status").run()
+    assert not at.exception
+    followup_texts = [md.value for msg in at.chat_message for md in msg.markdown]
+    assert any("rejected" in t.lower() for t in followup_texts)
+
+    # 6. Trigger Cancel ORD-1002 and Approve it.
+    cancel_btn = next(b for b in at.sidebar.button if "Cancel ORD-1002" in b.label)
+    cancel_btn.click().run()
+    assert not at.exception
     approve_btn = next(b for b in at.button if "Approve / Apply Edit" in b.label)
     approve_btn.click().run()
     assert not at.exception
     updated_texts = [md.value for msg in at.chat_message for md in msg.markdown]
-    assert any("$75.00" in t for t in updated_texts)
+    assert any("cancelled" in t.lower() for t in updated_texts)

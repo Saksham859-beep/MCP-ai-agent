@@ -34,6 +34,7 @@ from tests.evals.test_evals import load_eval_dataset, run_eval_suite  # noqa: E4
 from src.agent.graph import AgentGraphDeps, build_support_graph  # noqa: E402
 from src.agent.mcp_client import InProcessFastMCPBackend, SupportMCPClient  # noqa: E402
 from src.agent.policy import ALLOWED_TOOLS  # noqa: E402
+from src.agent.prompts import extract_text_content  # noqa: E402
 from src.agent.state import AgentState  # noqa: E402
 from src.api.deps import build_chat_model, describe_chat_model  # noqa: E402
 from src.core.audit import AuditRepository  # noqa: E402
@@ -254,6 +255,7 @@ def _send_chat_message(
         intr_ev = next((d for ev, d in events if ev == "interrupt"), None)
         return {
             "status": final_ev.get("status", "completed"),
+            "already_pending": bool(final_ev.get("already_pending", False)),
             "intent": final_ev.get("intent"),
             "resolution": final_ev.get("resolution"),
             "pending_interrupt": final_ev.get("pending_interrupt") or intr_ev,
@@ -267,6 +269,24 @@ def _send_chat_message(
 
     async def _invoke() -> dict[str, Any]:
         cfg: RunnableConfig = {"configurable": {"thread_id": thread_id}}
+        existing_snap = await graph.aget_state(cfg)
+        if existing_snap and existing_snap.tasks:
+            for t in existing_snap.tasks:
+                if t.interrupts:
+                    intr_existing = dict(t.interrupts[0].value)
+                    return {
+                        "status": "pending_approval",
+                        "already_pending": True,
+                        "intent": (existing_snap.values or {}).get("intent"),
+                        "resolution": (
+                            f"Action `{intr_existing.get('action')}` "
+                            f"(`{intr_existing.get('approval_id')}`) is still awaiting human "
+                            "approval in the **HITL Approvals** tab."
+                        ),
+                        "pending_interrupt": intr_existing,
+                        "trace": [{"event": "interrupt", **intr_existing}],
+                    }
+
         trace_steps: list[dict[str, Any]] = []
         inp = cast(
             AgentState,
@@ -297,7 +317,7 @@ def _send_chat_message(
                             )
         snap = await graph.aget_state(cfg)
         vals = dict(snap.values) if snap and snap.values else {}
-        intr = None
+        intr: dict[str, Any] | None = None
         if snap and snap.tasks:
             for t in snap.tasks:
                 if t.interrupts:
@@ -426,10 +446,28 @@ def _submit_approval_decision(
             ),
             config={"configurable": {"thread_id": thread_id}},
         )
+        new_intr = None
+        if isinstance(resumed, dict) and "__interrupt__" in resumed:
+            new_intr = dict(resumed["__interrupt__"][0].value)
+        raw_res = resumed.get("resolution") if isinstance(resumed, dict) else None
+        text_res = extract_text_content(raw_res) if raw_res else ""
+        if not text_res:
+            if decision == "reject":
+                text_res = (
+                    f"Request `{approval_id}` was **rejected** by reviewer "
+                    f"(reason: {reason or 'Declined by reviewer'}).\n\n"
+                    "Current status: Rejected.\n"
+                    "Next step: Please let me know how else I can assist you."
+                )
+            else:
+                text_res = f"Approval `{approval_id}` was **{decision}** and processed."
         return {
             "thread_id": thread_id,
-            "resumed_status": "completed",
-            "resolution": resumed.get("resolution"),
+            "approval_id": approval_id,
+            "decision": decision,
+            "resumed_status": "pending_approval" if new_intr else "completed",
+            "pending_interrupt": new_intr,
+            "resolution": text_res,
         }
 
     return dict(_run_coro(_decide()))
@@ -470,6 +508,8 @@ if "last_pending_interrupt" not in st.session_state:
     st.session_state.last_pending_interrupt = None
 if "eval_report" not in st.session_state:
     st.session_state.eval_report = None
+if "last_decision_banner" not in st.session_state:
+    st.session_state.last_decision_banner = None
 
 # ---------------- Sidebar ----------------
 with st.sidebar:
@@ -570,6 +610,14 @@ st.markdown(
 )
 
 # ---------------- Main Tabs ----------------
+if st.session_state.last_decision_banner:
+    b_type, b_msg = st.session_state.last_decision_banner
+    if b_type == "rejected":
+        st.error(b_msg)
+    else:
+        st.success(b_msg)
+    st.session_state.last_decision_banner = None
+
 tab_chat, tab_approvals, tab_audit, tab_evals = st.tabs(
     [
         "💬 Support Concierge & Trace",
@@ -621,7 +669,11 @@ with tab_chat:
             st.session_state.last_trace = res.get("trace", [])
             st.session_state.last_pending_interrupt = res.get("pending_interrupt")
 
-            if res.get("status") == "pending_approval" and res.get("pending_interrupt"):
+            if (
+                res.get("status") == "pending_approval"
+                and res.get("pending_interrupt")
+                and not res.get("already_pending")
+            ):
                 intr = res["pending_interrupt"]
                 reply_text = (
                     f"I've submitted your **{intr.get('action')}** request for human supervisor "
@@ -767,17 +819,22 @@ with tab_approvals:
                                 edited_args=edited_override,
                                 reason=reason_input,
                             )
-                            if out.get("resolution"):
-                                if apr["thread_id"] == st.session_state.thread_id:
-                                    st.session_state.last_pending_interrupt = None
-                                    st.session_state.chat_history.append(
-                                        {
-                                            "role": "assistant",
-                                            "content": out["resolution"],
-                                            "meta": f"Resumed via `{dec_type}` ({apr['id']})",
-                                        }
-                                    )
-                                st.success(f"Executed ({dec_type}): {out['resolution']}")
+                            res_text = out.get("resolution") or out.get("error") or "Done."
+                            if apr["thread_id"] == st.session_state.thread_id:
+                                st.session_state.last_pending_interrupt = out.get(
+                                    "pending_interrupt"
+                                )
+                                st.session_state.chat_history.append(
+                                    {
+                                        "role": "assistant",
+                                        "content": res_text,
+                                        "meta": f"Decision: `{dec_type}` • ID: `{apr['id']}`",
+                                    }
+                                )
+                            st.session_state.last_decision_banner = (
+                                "approved",
+                                f"Approval `{apr['id']}` ({dec_type}): {res_text}",
+                            )
                             st.rerun()
 
                         if st.button(
@@ -785,6 +842,7 @@ with tab_approvals:
                             key=f"rej_{apr['id']}",
                             width="stretch",
                         ):
+                            rej_reason = reason_input or "Rejected by reviewer"
                             out = _submit_approval_decision(
                                 mode=runtime_mode,
                                 api_base=api_base_url,
@@ -792,24 +850,50 @@ with tab_approvals:
                                 thread_id=apr["thread_id"],
                                 decision="reject",
                                 edited_args=None,
-                                reason=reason_input or "Rejected by reviewer",
+                                reason=rej_reason,
                             )
-                            same_thread = apr["thread_id"] == st.session_state.thread_id
-                            if out.get("resolution") and same_thread:
-                                st.session_state.last_pending_interrupt = None
+                            res_text = out.get("resolution") or out.get("error") or (
+                                f"Approval `{apr['id']}` was rejected ({rej_reason})."
+                            )
+                            if apr["thread_id"] == st.session_state.thread_id:
+                                st.session_state.last_pending_interrupt = out.get(
+                                    "pending_interrupt"
+                                )
                                 st.session_state.chat_history.append(
                                     {
                                         "role": "assistant",
-                                        "content": out["resolution"],
-                                        "meta": f"Resumed via `reject` ({apr['id']})",
+                                        "content": res_text,
+                                        "meta": f"Decision: `rejected` • ID: `{apr['id']}`",
                                     }
                                 )
+                            st.session_state.last_decision_banner = (
+                                "rejected",
+                                f"Approval `{apr['id']}` REJECTED: {res_text}",
+                            )
                             st.rerun()
                     else:
                         st.info(f"Decided by: `{apr.get('decided_by') or 'system'}`")
                         if apr.get("edited_args"):
                             st.caption("Edited Args:")
                             st.json(apr["edited_args"])
+
+    if q_status == "pending":
+        recent_decided = [
+            a
+            for a in _fetch_approvals(runtime_mode, api_base_url, None)
+            if a["status"] != "pending"
+        ][:5]
+        if recent_decided:
+            st.divider()
+            st.markdown("#### Recent Approval Decisions")
+            for dec in recent_decided:
+                pill_cls = "pill-red" if dec["status"] == "rejected" else "pill-green"
+                st.markdown(
+                    f"- **{dec['tool_name']}** (`{dec['id']}`) • Thread `{dec['thread_id']}` • "
+                    f'<span class="status-pill {pill_cls}">{dec["status"].upper()}</span> '
+                    f"({dec.get('decision_reason') or 'No reason'})",
+                    unsafe_allow_html=True,
+                )
 
 # ================ TAB 3: OBSERVABILITY & AUDIT ================
 with tab_audit:

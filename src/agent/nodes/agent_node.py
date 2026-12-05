@@ -24,21 +24,58 @@ from src.agent.state import AgentState
 
 def _prepare_llm_messages(state: AgentState) -> list[AnyMessage]:
     """Build LLM input messages with explicit untrusted-data delimiters."""
+    approvals = state.get("approval_history") or []
+    approval_lines = (
+        "; ".join(
+            f"{a.get('approval_id')}:{a.get('tool')}={a.get('status')}({a.get('reason', '')})"
+            for a in approvals[-5:]
+        )
+        if approvals
+        else "none"
+    )
     context_header = (
         f"{SYSTEM_PROMPT}\n\n"
         f"[VERIFIED_CONTEXT] customer_id={state['customer_id']}, "
         f"ticket_id={state.get('ticket_id') or 'none'}, "
         f"intent={state.get('intent', 'other')}, "
-        f"step={state.get('step_count', 0)}"
+        f"step={state.get('step_count', 0)}\n"
+        f"[THREAD_APPROVALS] {approval_lines}"
     )
+    if state.get("approval_status") == "rejected":
+        rej_reason = state.get("approval_decision_reason") or "Declined by human approver."
+        context_header += (
+            f"\n[SUPERVISOR_DECISION] The human approver REJECTED the requested sensitive "
+            f"action (reason: {rej_reason}). Do NOT re-call the rejected sensitive tool or "
+            "submit another sensitive tool call right now. Politely inform the customer of "
+            "the rejection and reason, and offer non-destructive alternatives."
+        )
+
     prepared: list[AnyMessage] = [SystemMessage(content=context_header)]
 
-    for msg in state.get("messages", []):
+    raw_messages = list(state.get("messages", []))
+    answered_call_ids = {
+        m.tool_call_id for m in raw_messages if isinstance(m, ToolMessage) and m.tool_call_id
+    }
+
+    for msg in raw_messages:
         if isinstance(msg, HumanMessage):
             content = str(msg.content)
             if "<untrusted_customer_message>" not in content:
                 content = wrap_untrusted_customer_message(content)
             prepared.append(HumanMessage(content=content, id=msg.id))
+        elif isinstance(msg, AIMessage) and msg.tool_calls:
+            # Strip dangling tool_calls that have no matching ToolMessage so APIs stay valid.
+            valid_calls = [tc for tc in msg.tool_calls if tc.get("id") in answered_call_ids]
+            if valid_calls:
+                prepared.append(
+                    AIMessage(
+                        content=msg.content,
+                        tool_calls=valid_calls,
+                        id=msg.id,
+                    )
+                )
+            elif msg.content:
+                prepared.append(AIMessage(content=msg.content, id=msg.id))
         elif isinstance(msg, ToolMessage):
             content = str(msg.content)
             tool_name = msg.name or "mcp_tool"

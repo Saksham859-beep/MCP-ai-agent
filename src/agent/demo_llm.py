@@ -58,15 +58,19 @@ class DemoSupportChatModel(BaseChatModel):
     ) -> ChatResult:
         ctx_customer = "cust_101"
         ctx_ticket: str | None = None
+        thread_approvals = "none"
         for m in messages:
             if isinstance(m, SystemMessage):
                 text = str(m.content)
                 c_match = re.search(r"customer_id=([^\s,]+)", text)
                 t_match = re.search(r"ticket_id=([^\s,]+)", text)
+                a_match = re.search(r"\[THREAD_APPROVALS\]\s*(.+)", text)
                 if c_match:
                     ctx_customer = c_match.group(1)
                 if t_match and t_match.group(1) != "none":
                     ctx_ticket = t_match.group(1)
+                if a_match:
+                    thread_approvals = a_match.group(1).strip()
 
         # Find latest HumanMessage and any ToolMessages that happened AFTER it.
         last_human_idx = -1
@@ -159,6 +163,18 @@ class DemoSupportChatModel(BaseChatModel):
                     "customer_id": ctx_customer,
                     "address": new_address,
                 },
+            )
+
+        if (
+            "status" in lowered
+            and not order_match
+            and not ticket_match
+            and thread_approvals != "none"
+        ):
+            return self._text_reply(
+                f"Here is the latest approval status for this thread: {thread_approvals}.\n\n"
+                "Current status: Approval status retrieved.\n"
+                "Next step: Let me know if you need help with an order or another option."
             )
 
         if ticket_id and ("ticket" in lowered or not order_id):

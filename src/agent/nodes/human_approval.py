@@ -148,6 +148,14 @@ def make_human_approval_node(
                         "reason": rejection_payload["reason"],
                     }
                 ],
+                "approval_history": [
+                    {
+                        "approval_id": approval_id,
+                        "tool": tool_name,
+                        "status": "rejected",
+                        "reason": rejection_payload["reason"],
+                    }
+                ],
             }
 
         updated_pending = {**pending, "args": effective_args, "approval_id": approval_id}
@@ -161,6 +169,14 @@ def make_human_approval_node(
                     "event": f"approval_{new_status}",
                     "tool": tool_name,
                     "approval_id": approval_id,
+                }
+            ],
+            "approval_history": [
+                {
+                    "approval_id": approval_id,
+                    "tool": tool_name,
+                    "status": new_status,
+                    "reason": reason or "Approved by reviewer",
                 }
             ],
         }

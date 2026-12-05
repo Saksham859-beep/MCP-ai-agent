@@ -42,6 +42,4 @@ async def ingest_node(state: AgentState) -> dict[str, Any]:
         "last_error": None,
         "pending_action": None,
         "approval_status": "none",
-        "approval_id": None,
-        "approval_decision_reason": None,
     }

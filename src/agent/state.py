@@ -41,3 +41,4 @@ class AgentState(TypedDict):
     escalation_reason: str | None
     resolution: str | None
     tool_events: Annotated[list[dict[str, Any]], operator.add]
+    approval_history: Annotated[list[dict[str, Any]], operator.add]

@@ -92,6 +92,40 @@ async def send_message(
             ),
         )
         try:
+            existing_snap = await container.graph.aget_state(run_config)
+            existing_intr: dict[str, Any] | None = None
+            if existing_snap and existing_snap.tasks:
+                for task in existing_snap.tasks:
+                    if task.interrupts:
+                        existing_intr = dict(task.interrupts[0].value)
+                        break
+
+            if existing_intr is not None:
+                yield ServerSentEvent(
+                    event="interrupt",
+                    data=json.dumps(existing_intr, default=str),
+                )
+                yield ServerSentEvent(
+                    event="final",
+                    data=json.dumps(
+                        {
+                            "thread_id": thread_id,
+                            "correlation_id": correlation_id,
+                            "status": "pending_approval",
+                            "already_pending": True,
+                            "intent": (existing_snap.values or {}).get("intent"),
+                            "resolution": (
+                                f"Action '{existing_intr.get('action')}' "
+                                f"(approval {existing_intr.get('approval_id')}) is still "
+                                "awaiting human approval. Approve, edit, or reject it first."
+                            ),
+                            "pending_interrupt": existing_intr,
+                        },
+                        default=str,
+                    ),
+                )
+                return
+
             async for chunk in container.graph.astream(
                 input_state, config=run_config, stream_mode="updates"
             ):
