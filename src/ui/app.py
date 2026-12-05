@@ -3,37 +3,45 @@
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
 import json
 import os
+import sys
 import time
 import uuid
+from pathlib import Path
 from typing import Any, cast
 
-import httpx
-import pandas as pd
-import plotly.express as px
-import plotly.graph_objects as go
-import streamlit as st
-from langchain_core.messages import HumanMessage
-from langchain_core.runnables import RunnableConfig
-from langgraph.checkpoint.memory import InMemorySaver
-from langgraph.types import Command
-from scripts.seed_db import seed_session
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
-from tests.evals.test_evals import load_eval_dataset, run_eval_suite
+# Ensure repository root is importable when invoked via `streamlit run src/ui/app.py`.
+_REPO_ROOT = str(Path(__file__).resolve().parents[2])
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
 
-from src.agent.demo_llm import DemoSupportChatModel
-from src.agent.graph import AgentGraphDeps, build_support_graph
-from src.agent.mcp_client import InProcessFastMCPBackend, SupportMCPClient
-from src.agent.policy import ALLOWED_TOOLS
-from src.agent.state import AgentState
-from src.core.audit import AuditRepository
-from src.core.config import Settings
-from src.core.db import create_engine_and_sessionmaker, init_db
-from src.core.models import ApprovalRequest
-from src.core.telemetry import compute_audit_metrics
-from src.mcp_server.server import create_mcp_server
+import httpx  # noqa: E402
+import pandas as pd  # noqa: E402
+import plotly.express as px  # noqa: E402
+import plotly.graph_objects as go  # noqa: E402
+import streamlit as st  # noqa: E402
+from langchain_core.messages import HumanMessage  # noqa: E402
+from langchain_core.runnables import RunnableConfig  # noqa: E402
+from langgraph.checkpoint.memory import InMemorySaver  # noqa: E402
+from langgraph.types import Command  # noqa: E402
+from scripts.seed_db import seed_session  # noqa: E402
+from sqlalchemy import select  # noqa: E402
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker  # noqa: E402
+from tests.evals.test_evals import load_eval_dataset, run_eval_suite  # noqa: E402
+
+from src.agent.demo_llm import DemoSupportChatModel  # noqa: E402
+from src.agent.graph import AgentGraphDeps, build_support_graph  # noqa: E402
+from src.agent.mcp_client import InProcessFastMCPBackend, SupportMCPClient  # noqa: E402
+from src.agent.policy import ALLOWED_TOOLS  # noqa: E402
+from src.agent.state import AgentState  # noqa: E402
+from src.core.audit import AuditRepository  # noqa: E402
+from src.core.config import Settings  # noqa: E402
+from src.core.db import create_engine_and_sessionmaker, init_db  # noqa: E402
+from src.core.models import ApprovalRequest  # noqa: E402
+from src.core.telemetry import compute_audit_metrics  # noqa: E402
+from src.mcp_server.server import create_mcp_server  # noqa: E402
 
 st.set_page_config(
     page_title="ShopEase AI • MCP Support Control Center",
@@ -122,8 +130,13 @@ st.markdown(CUSTOM_CSS, unsafe_allow_html=True)
 
 
 def _run_coro(coro: Any) -> Any:
-    """Run async coroutine safely inside Streamlit."""
-    return asyncio.run(coro)
+    """Run async coroutine safely inside Streamlit regardless of active event loops."""
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(coro)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+        return pool.submit(asyncio.run, coro).result()
 
 
 @st.cache_resource
@@ -176,7 +189,7 @@ def _api_headers(role: str = "customer", customer_id: str = "cust_101") -> dict[
 
 def _check_live_api(api_base: str) -> tuple[bool, dict[str, Any]]:
     try:
-        resp = httpx.get(f"{api_base.rstrip('/')}/readyz", timeout=2.0)
+        resp = httpx.get(f"{api_base.rstrip('/')}/readyz", timeout=0.35)
         if resp.status_code == 200:
             return True, dict(resp.json())
         return False, {"detail": resp.text}
@@ -485,7 +498,7 @@ with st.sidebar:
     with col_t1:
         st.caption(f"Thread: `{st.session_state.thread_id}`")
     with col_t2:
-        if st.button("New", use_container_width=True):
+        if st.button("New", width="stretch"):
             st.session_state.thread_id = f"th-ui-{uuid.uuid4().hex[:6]}"
             st.session_state.chat_history = []
             st.session_state.last_trace = []
@@ -507,7 +520,7 @@ with st.sidebar:
     ]
     queued_prompt: str | None = None
     for label, prompt_text in quick_prompts:
-        if st.button(label, use_container_width=True):
+        if st.button(label, width="stretch"):
             queued_prompt = prompt_text
 
 # ---------------- Hero Header ----------------
@@ -727,7 +740,7 @@ with tab_approvals:
                             "✅ Approve / Apply Edit",
                             key=f"app_{apr['id']}",
                             type="primary",
-                            use_container_width=True,
+                            width="stretch",
                         ):
                             dec_type = "edit" if edited_override else "approve"
                             out = _submit_approval_decision(
@@ -755,7 +768,7 @@ with tab_approvals:
                         if st.button(
                             "🚫 Reject",
                             key=f"rej_{apr['id']}",
-                            use_container_width=True,
+                            width="stretch",
                         ):
                             out = _submit_approval_decision(
                                 mode=runtime_mode,
@@ -814,7 +827,7 @@ with tab_audit:
                 plot_bgcolor="rgba(0,0,0,0)",
                 font_color="#E2E8F0",
             )
-            st.plotly_chart(fig1, use_container_width=True)
+            st.plotly_chart(fig1, width="stretch")
 
         with c_chart2:
             tool_df = df[df["tool_name"].notna() & df["latency_ms"].notna()]
@@ -831,7 +844,7 @@ with tab_audit:
                     plot_bgcolor="rgba(0,0,0,0)",
                     font_color="#E2E8F0",
                 )
-                st.plotly_chart(fig2, use_container_width=True)
+                st.plotly_chart(fig2, width="stretch")
             else:
                 st.info("Execute a tool call in Tab 1 to visualize tool latencies.")
 
@@ -852,7 +865,7 @@ with tab_audit:
             ]
             if c in df.columns
         ]
-        st.dataframe(df[display_cols], use_container_width=True, hide_index=True)
+        st.dataframe(df[display_cols], width="stretch", hide_index=True)
     else:
         st.info("No audit events recorded yet. Interact with the agent in Tab 1!")
 
@@ -861,7 +874,7 @@ with tab_evals:
     st.subheader("Automated Evaluation Suite (36 Golden Scenarios)")
     col_e1, col_e2 = st.columns([1, 2])
     with col_e1:
-        if st.button("▶️ Run Full 36-Scenario Eval Suite", type="primary", use_container_width=True):
+        if st.button("▶️ Run Full 36-Scenario Eval Suite", type="primary", width="stretch"):
             with st.spinner("Running 36 deterministic scenarios..."):
                 st.session_state.eval_report = _run_coro(run_eval_suite())
         dataset = load_eval_dataset()
@@ -869,7 +882,7 @@ with tab_evals:
         cat_counts = pd.Series([d["category"] for d in dataset]).value_counts()
         st.dataframe(
             cat_counts.rename_axis("Category").reset_index(name="Scenarios"),
-            use_container_width=True,
+            width="stretch",
             hide_index=True,
         )
 
@@ -914,8 +927,8 @@ with tab_evals:
                 plot_bgcolor="rgba(0,0,0,0)",
                 font_color="#E2E8F0",
             )
-            st.plotly_chart(fig, use_container_width=True)
-            st.dataframe(pd.DataFrame(rep["results"]), use_container_width=True, hide_index=True)
+            st.plotly_chart(fig, width="stretch")
+            st.dataframe(pd.DataFrame(rep["results"]), width="stretch", hide_index=True)
         else:
             st.info(
                 "Click **Run Full 36-Scenario Eval Suite** to execute all happy-path, "
