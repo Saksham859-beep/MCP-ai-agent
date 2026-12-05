@@ -17,6 +17,8 @@ from src.core.telemetry import (
     configure_telemetry,
     current_trace_id_hex,
     get_tracer,
+    normalize_otlp_traces_endpoint,
+    parse_otlp_headers,
 )
 from src.mcp_server.server import create_mcp_server
 
@@ -110,3 +112,16 @@ async def test_otel_spans_and_audit_trace_id(
     assert metrics["tool_calls"] == 1
     assert metrics["tool_error_rate"] == 0.0
     assert metrics["tool_latency_p95_ms"] == 12.5
+
+
+def test_otlp_endpoint_normalization_and_headers() -> None:
+    assert (
+        normalize_otlp_traces_endpoint("https://otlp-gateway-prod-ap-south-1.grafana.net/otlp")
+        == "https://otlp-gateway-prod-ap-south-1.grafana.net/otlp/v1/traces"
+    )
+    assert (
+        normalize_otlp_traces_endpoint("http://localhost:4318/v1/traces")
+        == "http://localhost:4318/v1/traces"
+    )
+    parsed = parse_otlp_headers("Authorization=Basic abc123==")
+    assert parsed == {"Authorization": "Basic abc123=="}

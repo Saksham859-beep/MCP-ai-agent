@@ -25,6 +25,28 @@ def configure_langsmith(settings: Settings) -> None:
         os.environ["LANGSMITH_ENDPOINT"] = settings.langsmith_endpoint
 
 
+def normalize_otlp_traces_endpoint(endpoint: str) -> str:
+    """Ensure an OTLP/HTTP base URL includes the /v1/traces signal path."""
+    cleaned = endpoint.strip().rstrip("/")
+    if not cleaned:
+        return ""
+    if cleaned.endswith("/v1/traces"):
+        return cleaned
+    return f"{cleaned}/v1/traces"
+
+
+def parse_otlp_headers(raw_headers: str) -> dict[str, str]:
+    """Parse comma-separated `Key=Value` OTLP headers string into a dict."""
+    headers: dict[str, str] = {}
+    for pair in raw_headers.split(","):
+        pair = pair.strip()
+        if "=" in pair:
+            key, value = pair.split("=", 1)
+            if key.strip():
+                headers[key.strip()] = value.strip()
+    return headers
+
+
 def configure_telemetry(
     app: FastAPI | None = None,
     settings: Settings | None = None,
@@ -50,7 +72,9 @@ def configure_telemetry(
 
         provider.add_span_processor(SimpleSpanProcessor(exporter))
     elif settings and settings.otel_exporter_otlp_endpoint:
-        otlp = OTLPSpanExporter(endpoint=settings.otel_exporter_otlp_endpoint)
+        endpoint = normalize_otlp_traces_endpoint(settings.otel_exporter_otlp_endpoint)
+        headers = parse_otlp_headers(settings.otel_exporter_otlp_headers.get_secret_value())
+        otlp = OTLPSpanExporter(endpoint=endpoint, headers=headers or None)
         provider.add_span_processor(BatchSpanProcessor(otlp))
 
     if app is not None:

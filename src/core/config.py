@@ -65,6 +65,7 @@ class Settings(BaseSettings):
     otel_enabled: bool = True
     otel_service_name: str = "mcp-support-agent"
     otel_exporter_otlp_endpoint: str = ""
+    otel_exporter_otlp_headers: SecretStr = SecretStr("")
 
     # Policy & Guardrails
     max_agent_steps: int = Field(default=8, ge=1, le=20)

@@ -15,6 +15,7 @@ def test_streamlit_app_renders_and_runs_interactive_flows(
 ) -> None:
     monkeypatch.setenv("LLM_PROVIDER", "demo")
     monkeypatch.setenv("LANGSMITH_TRACING", "false")
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "")
     at = AppTest.from_file(APP_PATH, default_timeout=20)
     at.run()
     assert not at.exception

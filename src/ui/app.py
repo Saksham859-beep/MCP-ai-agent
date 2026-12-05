@@ -42,7 +42,11 @@ from src.core.audit import AuditRepository  # noqa: E402
 from src.core.config import Settings  # noqa: E402
 from src.core.db import create_engine_and_sessionmaker, init_db  # noqa: E402
 from src.core.models import ApprovalRequest  # noqa: E402
-from src.core.telemetry import compute_audit_metrics, configure_langsmith  # noqa: E402
+from src.core.telemetry import (  # noqa: E402
+    compute_audit_metrics,
+    configure_langsmith,
+    configure_telemetry,
+)
 from src.mcp_server.server import create_mcp_server  # noqa: E402
 
 st.set_page_config(
@@ -658,6 +662,8 @@ def _get_embedded_runtime(llm_provider: str = "auto") -> dict[str, Any]:
     async def _init() -> dict[str, Any]:
         settings = Settings(llm_provider=llm_provider)
         configure_langsmith(settings)
+        if settings.otel_enabled and settings.otel_exporter_otlp_endpoint:
+            configure_telemetry(settings=settings)
         engine, _ = create_engine_and_sessionmaker("sqlite+aiosqlite:///:memory:")
         await init_db(engine)
         factory = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
