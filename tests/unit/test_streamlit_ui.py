@@ -79,3 +79,29 @@ def test_streamlit_app_renders_and_runs_interactive_flows(
     assert any("Saksham Jain" in opt for opt in cust_select.options)
     assert "Saksham Jain" in str(cust_select.value)
 
+
+def test_streamlit_embedded_fallback_when_api_unreachable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("LLM_PROVIDER", "demo")
+    monkeypatch.setenv("LANGSMITH_TRACING", "false")
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "")
+    monkeypatch.setenv("API_BASE_URL", "http://127.0.0.1:59999")
+    at = AppTest.from_file(APP_PATH, default_timeout=20)
+    at.run()
+    assert not at.exception
+
+    # Switch Execution Mode to Live FastAPI Gateway while URL is unreachable -> must not crash.
+    mode_radio = next(r for r in at.sidebar.radio if "Execution Mode" in (r.label or ""))
+    mode_radio.set_value("Live FastAPI Gateway").run()
+    assert not at.exception
+    assert any("unreachable" in w.value.lower() for w in at.sidebar.warning)
+
+    # Trigger another rerun & embedded DB read (Track ORD-1001) to confirm loop/table reuse works.
+    track_btn = next(b for b in at.sidebar.button if "Track ORD-1001" in b.label)
+    track_btn.click().run()
+    assert not at.exception
+    chat_texts = [md.value for msg in at.chat_message for md in msg.markdown]
+    assert any("ORD-1001" in t for t in chat_texts)
+
+

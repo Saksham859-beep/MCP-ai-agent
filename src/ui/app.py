@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import asyncio
-import concurrent.futures
 import json
 import os
 import sys
+import tempfile
+import threading
 import time
 import uuid
 from collections.abc import Iterator
@@ -596,14 +597,33 @@ _NODE_STYLE_MAP: dict[str, tuple[str, str, str]] = {
 }
 
 
+@st.cache_resource
+def _get_bg_loop() -> asyncio.AbstractEventLoop:
+    """Return a single long-lived background event loop across Streamlit reruns."""
+    loop = asyncio.new_event_loop()
+    started = threading.Event()
+
+    def _runner() -> None:
+        asyncio.set_event_loop(loop)
+        started.set()
+        loop.run_forever()
+
+    threading.Thread(
+        target=_runner,
+        name="shopease-embedded-loop",
+        daemon=True,
+    ).start()
+    started.wait(timeout=5.0)
+    return loop
+
+
 def _run_coro(coro: Any) -> Any:
-    """Run async coroutine safely inside Streamlit regardless of active event loops."""
-    try:
-        asyncio.get_running_loop()
-    except RuntimeError:
-        return asyncio.run(coro)
-    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-        return pool.submit(asyncio.run, coro).result()
+    """Execute an async coroutine safely on the persistent background event loop."""
+    loop = _get_bg_loop()
+    if loop.is_closed():
+        _get_bg_loop.clear()
+        loop = _get_bg_loop()
+    return asyncio.run_coroutine_threadsafe(coro, loop).result()
 
 
 def _typewriter_stream(text: str) -> Iterator[str]:
@@ -665,7 +685,8 @@ def _get_embedded_runtime(llm_provider: str = "auto") -> dict[str, Any]:
         configure_langsmith(settings)
         if settings.otel_enabled and settings.otel_exporter_otlp_endpoint:
             configure_telemetry(settings=settings)
-        engine, _ = create_engine_and_sessionmaker("sqlite+aiosqlite:///:memory:")
+        sandbox_db = Path(tempfile.gettempdir()) / f"shopease_sandbox_{uuid.uuid4().hex[:8]}.db"
+        engine, _ = create_engine_and_sessionmaker(f"sqlite+aiosqlite:///{sandbox_db.as_posix()}")
         await init_db(engine)
         factory = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
         async with factory() as session:
@@ -747,40 +768,43 @@ def _send_chat_message(
 ) -> dict[str, Any]:
     started = time.perf_counter()
     if mode == "Live FastAPI Gateway":
-        resp = httpx.post(
-            f"{api_base.rstrip('/')}/v1/threads/{thread_id}/messages",
-            headers=_api_headers("customer", customer_id),
-            json={
-                "message": message,
-                "customer_id": customer_id,
-                "ticket_id": ticket_id or None,
-            },
-            timeout=30.0,
-        )
-        if resp.status_code != 200:
+        try:
+            resp = httpx.post(
+                f"{api_base.rstrip('/')}/v1/threads/{thread_id}/messages",
+                headers=_api_headers("customer", customer_id),
+                json={
+                    "message": message,
+                    "customer_id": customer_id,
+                    "ticket_id": ticket_id or None,
+                },
+                timeout=30.0,
+            )
+            if resp.status_code != 200:
+                return {
+                    "status": "error",
+                    "resolution": f"API error {resp.status_code}: {resp.text}",
+                    "trace": [],
+                    "latency_ms": round((time.perf_counter() - started) * 1000, 1),
+                }
+            events = _parse_sse_buffer(resp.text)
+            trace = [
+                {"event": ev, **data}
+                for ev, data in events
+                if ev in {"node_update", "interrupt", "run_started"}
+            ]
+            final_ev = next((d for ev, d in events if ev == "final"), {})
+            intr_ev = next((d for ev, d in events if ev == "interrupt"), None)
             return {
-                "status": "error",
-                "resolution": f"API error {resp.status_code}: {resp.text}",
-                "trace": [],
+                "status": final_ev.get("status", "completed"),
+                "already_pending": bool(final_ev.get("already_pending", False)),
+                "intent": final_ev.get("intent"),
+                "resolution": final_ev.get("resolution"),
+                "pending_interrupt": final_ev.get("pending_interrupt") or intr_ev,
+                "trace": trace,
                 "latency_ms": round((time.perf_counter() - started) * 1000, 1),
             }
-        events = _parse_sse_buffer(resp.text)
-        trace = [
-            {"event": ev, **data}
-            for ev, data in events
-            if ev in {"node_update", "interrupt", "run_started"}
-        ]
-        final_ev = next((d for ev, d in events if ev == "final"), {})
-        intr_ev = next((d for ev, d in events if ev == "interrupt"), None)
-        return {
-            "status": final_ev.get("status", "completed"),
-            "already_pending": bool(final_ev.get("already_pending", False)),
-            "intent": final_ev.get("intent"),
-            "resolution": final_ev.get("resolution"),
-            "pending_interrupt": final_ev.get("pending_interrupt") or intr_ev,
-            "trace": trace,
-            "latency_ms": round((time.perf_counter() - started) * 1000, 1),
-        }
+        except httpx.HTTPError:
+            pass
 
     # Embedded Sandbox Mode
     rt = _get_embedded_runtime(st.session_state.get("llm_provider_choice", "auto"))
@@ -861,13 +885,16 @@ def _send_chat_message(
 def _fetch_approvals(mode: str, api_base: str, status_filter: str | None) -> list[dict[str, Any]]:
     if mode == "Live FastAPI Gateway":
         params = {"status": status_filter} if status_filter else {}
-        resp = httpx.get(
-            f"{api_base.rstrip('/')}/v1/approvals",
-            headers=_api_headers("approver"),
-            params=params,
-            timeout=10.0,
-        )
-        return list(resp.json()) if resp.status_code == 200 else []
+        try:
+            resp = httpx.get(
+                f"{api_base.rstrip('/')}/v1/approvals",
+                headers=_api_headers("approver"),
+                params=params,
+                timeout=10.0,
+            )
+            return list(resp.json()) if resp.status_code == 200 else []
+        except httpx.HTTPError:
+            pass
 
     rt = _get_embedded_runtime(st.session_state.get("llm_provider_choice", "auto"))
     factory: async_sessionmaker[AsyncSession] = rt["session_factory"]
@@ -912,13 +939,16 @@ def _submit_approval_decision(
     reason: str,
 ) -> dict[str, Any]:
     if mode == "Live FastAPI Gateway":
-        resp = httpx.post(
-            f"{api_base.rstrip('/')}/v1/approvals/{approval_id}/decision",
-            headers=_api_headers("approver"),
-            json={"decision": decision, "edited_args": edited_args, "reason": reason},
-            timeout=30.0,
-        )
-        return dict(resp.json()) if resp.status_code == 200 else {"error": resp.text}
+        try:
+            resp = httpx.post(
+                f"{api_base.rstrip('/')}/v1/approvals/{approval_id}/decision",
+                headers=_api_headers("approver"),
+                json={"decision": decision, "edited_args": edited_args, "reason": reason},
+                timeout=30.0,
+            )
+            return dict(resp.json()) if resp.status_code == 200 else {"error": resp.text}
+        except httpx.HTTPError:
+            pass
 
     rt = _get_embedded_runtime(st.session_state.get("llm_provider_choice", "auto"))
     factory: async_sessionmaker[AsyncSession] = rt["session_factory"]
@@ -996,19 +1026,26 @@ def _fetch_audit_and_metrics(
     mode: str, api_base: str
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     if mode == "Live FastAPI Gateway":
-        ev_r = httpx.get(
-            f"{api_base.rstrip('/')}/v1/audit?limit=200",
-            headers=_api_headers("approver"),
-            timeout=10.0,
-        )
-        mt_r = httpx.get(
-            f"{api_base.rstrip('/')}/v1/audit/metrics",
-            headers=_api_headers("approver"),
-            timeout=10.0,
-        )
-        events = list(ev_r.json()) if ev_r.status_code == 200 else []
-        metrics = dict(mt_r.json()) if mt_r.status_code == 200 else compute_audit_metrics(events)
-        return events, metrics
+        try:
+            ev_r = httpx.get(
+                f"{api_base.rstrip('/')}/v1/audit?limit=200",
+                headers=_api_headers("approver"),
+                timeout=10.0,
+            )
+            mt_r = httpx.get(
+                f"{api_base.rstrip('/')}/v1/audit/metrics",
+                headers=_api_headers("approver"),
+                timeout=10.0,
+            )
+            events = list(ev_r.json()) if ev_r.status_code == 200 else []
+            metrics = (
+                dict(mt_r.json())
+                if mt_r.status_code == 200
+                else compute_audit_metrics(events)
+            )
+            return events, metrics
+        except httpx.HTTPError:
+            pass
 
     rt = _get_embedded_runtime(st.session_state.get("llm_provider_choice", "auto"))
     audit_repo: AuditRepository = rt["audit_repo"]
@@ -1077,21 +1114,24 @@ def _create_customer_record(
     starter_amount: float,
 ) -> dict[str, Any]:
     if mode == "Live FastAPI Gateway":
-        resp = httpx.post(
-            f"{api_base.rstrip('/')}/v1/customers",
-            headers=_api_headers("approver"),
-            json={
-                "name": name,
-                "email": email,
-                "tier": tier,
-                "create_starter_order": create_starter_order,
-                "starter_order_amount": starter_amount,
-            },
-            timeout=10.0,
-        )
-        if resp.status_code == 201:
-            return dict(resp.json())
-        return {"error": resp.text}
+        try:
+            resp = httpx.post(
+                f"{api_base.rstrip('/')}/v1/customers",
+                headers=_api_headers("approver"),
+                json={
+                    "name": name,
+                    "email": email,
+                    "tier": tier,
+                    "create_starter_order": create_starter_order,
+                    "starter_order_amount": starter_amount,
+                },
+                timeout=10.0,
+            )
+            if resp.status_code == 201:
+                return dict(resp.json())
+            return {"error": resp.text}
+        except httpx.HTTPError:
+            pass
 
     rt = _get_embedded_runtime(st.session_state.get("llm_provider_choice", "auto"))
     factory: async_sessionmaker[AsyncSession] = rt["session_factory"]
@@ -1212,8 +1252,19 @@ with st.sidebar:
         if api_online
         else ["Embedded Sandbox (In-Process)", "Live FastAPI Gateway"]
     )
-    runtime_mode = st.radio("Execution Mode", mode_options, index=0)
+    selected_mode = st.radio("Execution Mode", mode_options, index=0)
     api_base_url = st.text_input("FastAPI Base URL", value=default_api)
+    live_ok = (
+        api_online
+        if api_base_url.strip() == default_api.strip()
+        else _check_live_api(api_base_url)[0]
+    )
+    runtime_mode = selected_mode
+    if selected_mode == "Live FastAPI Gateway" and not live_ok:
+        runtime_mode = "Embedded Sandbox (In-Process)"
+        st.warning(
+            "FastAPI Gateway is unreachable at this URL — using **Embedded Sandbox** instead."
+        )
 
     env_settings = Settings()
     detected_llm = describe_chat_model(env_settings)
