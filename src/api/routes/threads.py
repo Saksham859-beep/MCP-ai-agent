@@ -17,6 +17,7 @@ from src.agent.state import AgentState
 from src.api.deps import AppContainer, get_container
 from src.api.schemas import SendMessageRequest, ThreadStateResponse
 from src.api.security import AuthenticatedUser, resolve_user
+from src.core.logging import set_correlation_context
 from src.core.pii import hash_customer_id
 
 router = APIRouter(prefix="/v1/threads", tags=["threads"])
@@ -52,6 +53,7 @@ async def send_message(
         )
 
     correlation_id = f"corr-{uuid.uuid4().hex[:12]}"
+    set_correlation_context(correlation_id=correlation_id, thread_id=thread_id)
     run_config: RunnableConfig = {
         "configurable": {"thread_id": thread_id},
         "tags": [

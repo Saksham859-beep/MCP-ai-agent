@@ -19,11 +19,16 @@ from src.api.routes.health import router as health_router
 from src.api.routes.threads import router as threads_router
 from src.core.config import Settings, get_settings
 from src.core.db import get_session_factory, init_db
+from src.core.logging import configure_logging
+from src.core.telemetry import configure_langsmith, configure_telemetry
 
 
 def create_app(container_override: AppContainer | None = None) -> FastAPI:
     """Create and configure the ShopEase FastAPI application."""
     settings: Settings = container_override.settings if container_override else get_settings()
+    if container_override is None:
+        configure_logging(settings.log_level)
+        configure_langsmith(settings)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -72,6 +77,10 @@ def create_app(container_override: AppContainer | None = None) -> FastAPI:
     app.include_router(threads_router)
     app.include_router(approvals_router)
     app.include_router(audit_router)
+
+    if settings.otel_enabled and container_override is None:
+        configure_telemetry(app, settings)
+
     return app
 
 

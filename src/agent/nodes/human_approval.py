@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from src.agent.state import AgentState, ApprovalStatus
 from src.core.audit import AuditRepository
 from src.core.models import ApprovalRequest
+from src.core.telemetry import current_trace_id_hex
 
 
 def make_human_approval_node(
@@ -74,6 +75,7 @@ def make_human_approval_node(
                 tool_name=tool_name,
                 args=args,
                 approval_id=approval_id,
+                trace_id=current_trace_id_hex(),
                 status="pending",
             )
 

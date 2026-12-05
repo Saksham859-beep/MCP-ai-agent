@@ -16,6 +16,7 @@ from mcp.server.fastmcp import FastMCP
 from pydantic import BaseModel, Field, create_model
 
 from src.core.config import Settings, get_settings
+from src.core.telemetry import get_tracer
 
 logger = logging.getLogger(__name__)
 
@@ -413,6 +414,17 @@ class SupportMCPClient:
         Returns:
             Tuple of (response_dict, attempts_used).
         """
+        tracer = get_tracer("shopease.mcp_client")
+        with tracer.start_as_current_span("mcp.call_tool") as span:
+            span.set_attribute("mcp.tool_name", name)
+            result, attempts = await self._call_tool_with_retries(name, arguments)
+            span.set_attribute("mcp.attempts", attempts)
+            span.set_attribute("mcp.ok", bool(result.get("ok", False)))
+            return result, attempts
+
+    async def _call_tool_with_retries(
+        self, name: str, arguments: dict[str, Any]
+    ) -> tuple[dict[str, Any], int]:
         last_error: dict[str, Any] | None = None
 
         for attempt in range(1, self._max_attempts + 1):

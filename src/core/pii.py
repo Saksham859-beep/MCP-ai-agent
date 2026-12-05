@@ -7,7 +7,10 @@ import re
 from typing import Any
 
 _EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
-_PHONE_RE = re.compile(r"(?<!\w)(?:\+?\d{1,3}[-.\s]?)?(?:\(?\d{3}\)?[-.\s]?)\d{3}[-.\s]?\d{4}\b")
+_PHONE_RE = re.compile(
+    r"(?<!\w)(?:\+?\d{1,3}[-.\s])?(?:\(?\d{3}\)?[-.\s])\d{3,4}[-.\s]?\d{4}\b"
+    r"|(?<!\w)\+?\d{1,3}[-.\s]\d{3}[-.\s]\d{4}\b"
+)
 _CARD_RE = re.compile(r"\b(?:\d[ -]*?){13,19}\b")
 
 SENSITIVE_KEYS = {

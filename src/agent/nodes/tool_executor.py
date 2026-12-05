@@ -18,6 +18,7 @@ from src.agent.policy import (
 from src.agent.prompts import wrap_untrusted_tool_output
 from src.agent.state import AgentState
 from src.core.audit import AuditRepository
+from src.core.telemetry import current_trace_id_hex
 
 
 def make_tool_executor_node(
@@ -63,6 +64,7 @@ def make_tool_executor_node(
                     args=args,
                     result=err_payload,
                     approval_id=approval_id,
+                    trace_id=current_trace_id_hex(),
                     status="blocked",
                     latency_ms=latency_ms,
                 )
@@ -109,6 +111,7 @@ def make_tool_executor_node(
             args=args,
             result=result,
             approval_id=approval_id if tool_name in SENSITIVE_TOOLS else None,
+            trace_id=current_trace_id_hex(),
             status="success" if is_ok else "error",
             latency_ms=latency_ms,
         )
