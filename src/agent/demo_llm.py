@@ -92,7 +92,7 @@ class DemoSupportChatModel(BaseChatModel):
         ticket_id = ticket_match.group(0).upper() if ticket_match else ctx_ticket
 
         # Escalation triggers: fraud, legal threat, explicit human request.
-        if any(k in lowered for k in ("fraud", "lawyer", "lawsuit", "sue ", "attorney", "human")):
+        if re.search(r"\b(fraud|lawyer|lawsuit|sue|attorney|human)\b", lowered):
             if ticket_id:
                 return self._tool_reply(
                     "escalate_to_human",
@@ -110,6 +110,12 @@ class DemoSupportChatModel(BaseChatModel):
                 "Current status: Ready for human specialist handoff.\n"
                 "Next step: A support specialist will review your request."
             )
+
+        if "policy" in lowered or "return window" in lowered or "faq" in lowered:
+            uri = "policy://cancellation" if "cancel" in lowered else "policy://refund"
+            if "faq" in lowered or "shipping" in lowered:
+                uri = "kb://faq/shipping"
+            return self._tool_reply("read_policy_resource", {"uri": uri})
 
         if "refund" in lowered or "damaged" in lowered:
             amount_match = _AMOUNT_RE.search(user_text)
@@ -154,10 +160,6 @@ class DemoSupportChatModel(BaseChatModel):
                     "address": new_address,
                 },
             )
-
-        if "policy" in lowered or "return window" in lowered or "faq" in lowered:
-            uri = "policy://cancellation" if "cancel" in lowered else "policy://refund"
-            return self._tool_reply("read_policy_resource", {"uri": uri})
 
         if ticket_id and ("ticket" in lowered or not order_id):
             if "note" in lowered:
