@@ -1,4 +1,4 @@
-"""ShopEase AI Control Center — Advanced Streamlit UI for Support, HITL, Audit & Evals."""
+"""ShopEase AI Control Center — Radiant Multicolor Glowing Streamlit UI."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ import os
 import sys
 import time
 import uuid
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, cast
 
@@ -45,89 +46,331 @@ from src.core.telemetry import compute_audit_metrics  # noqa: E402
 from src.mcp_server.server import create_mcp_server  # noqa: E402
 
 st.set_page_config(
-    page_title="ShopEase AI • MCP Support Control Center",
-    page_icon="🛡️",
+    page_title="ShopEase AI • Glowing MCP Control Center",
+    page_icon="✨",
     layout="wide",
     initial_sidebar_state="expanded",
 )
 
 CUSTOM_CSS = """
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap');
 
 html, body, [class*="css"] {
-    font-family: 'Inter', sans-serif;
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    color: #0F172A;
 }
 
-.hero-banner {
-    background: linear-gradient(135deg, rgba(99,102,241,0.22) 0%, rgba(16,185,129,0.14) 100%);
-    border: 1px solid rgba(148,163,184,0.22);
-    border-radius: 16px;
-    padding: 1.25rem 1.5rem;
-    margin-bottom: 1.15rem;
+/* Radiant Animated Multicolor Aurora Background (No Black!) */
+[data-testid="stAppViewContainer"] {
+    background:
+        radial-gradient(circle at 10% 15%, rgba(99, 102, 241, 0.22) 0%, transparent 42%),
+        radial-gradient(circle at 88% 12%, rgba(236, 72, 153, 0.20) 0%, transparent 40%),
+        radial-gradient(circle at 80% 85%, rgba(6, 182, 212, 0.22) 0%, transparent 44%),
+        radial-gradient(circle at 18% 82%, rgba(16, 185, 129, 0.18) 0%, transparent 42%),
+        linear-gradient(135deg, #F5F7FF 0%, #EEF6FF 35%, #FDF2FA 70%, #ECFEFF 100%);
+    background-size: 140% 140%;
+    animation: auroraFlow 14s ease infinite;
+}
+
+@keyframes auroraFlow {
+    0% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+    100% { background-position: 0% 50%; }
+}
+
+[data-testid="stHeader"] {
+    background: rgba(255, 255, 255, 0.45);
     backdrop-filter: blur(12px);
 }
+
+/* Frosted Pearl Multicolor Sidebar */
+[data-testid="stSidebar"] {
+    background: linear-gradient(
+        180deg,
+        rgba(255, 255, 255, 0.90) 0%,
+        rgba(238, 242, 255, 0.88) 50%,
+        rgba(240, 253, 250, 0.90) 100%
+    );
+    border-right: 2px solid rgba(99, 102, 241, 0.22);
+    box-shadow: 4px 0 28px rgba(99, 102, 241, 0.10);
+}
+
+/* Prismatic Glowing Hero Banner */
+.hero-banner {
+    position: relative;
+    background: linear-gradient(125deg, #4F46E5 0%, #7C3AED 32%, #EC4899 68%, #06B6D4 100%);
+    background-size: 200% 200%;
+    animation: heroShift 10s ease infinite;
+    border-radius: 22px;
+    padding: 1.45rem 1.75rem;
+    margin-bottom: 1.25rem;
+    color: #FFFFFF;
+    box-shadow:
+        0 14px 36px rgba(99, 102, 241, 0.30),
+        0 0 32px rgba(236, 72, 153, 0.25),
+        inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+@keyframes heroShift {
+    0% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+    100% { background-position: 0% 50%; }
+}
+
 .hero-title {
-    font-size: 1.55rem;
-    font-weight: 700;
-    color: #F8FAFC;
+    font-size: 1.75rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: #FFFFFF;
+    text-shadow: 0 2px 14px rgba(15, 23, 42, 0.22);
     margin: 0;
 }
-.hero-sub {
-    color: #CBD5E1;
-    font-size: 0.92rem;
-    margin-top: 0.3rem;
+
+/* Typewriter Animation Banner */
+.typewriter-wrap {
+    margin-top: 0.45rem;
+    display: inline-block;
+    max-width: 100%;
 }
+
+.typewriter-text {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.92rem;
+    font-weight: 600;
+    color: #FEF08A;
+    overflow: hidden;
+    white-space: nowrap;
+    border-right: 3px solid #FEF08A;
+    width: 0;
+    animation:
+        typingAnim 3.4s steps(62, end) forwards,
+        blinkCursor 0.75s step-end infinite;
+    text-shadow: 0 0 12px rgba(254, 240, 138, 0.55);
+}
+
+@keyframes typingAnim {
+    from { width: 0; }
+    to { width: 100%; }
+}
+
+@keyframes blinkCursor {
+    from, to { border-color: transparent; }
+    50% { border-color: #FEF08A; }
+}
+
 .pill-row {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.5rem;
-    margin-top: 0.75rem;
+    gap: 0.55rem;
+    margin-top: 0.9rem;
 }
+
 .status-pill {
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
-    padding: 0.25rem 0.7rem;
+    padding: 0.30rem 0.80rem;
     border-radius: 999px;
     font-size: 0.78rem;
-    font-weight: 600;
-    border: 1px solid rgba(255,255,255,0.14);
-}
-.pill-green { background: rgba(16,185,129,0.18); color: #34D399; }
-.pill-indigo { background: rgba(99,102,241,0.22); color: #A5B4FC; }
-.pill-amber { background: rgba(245,158,11,0.2); color: #FBBF24; }
-.pill-red { background: rgba(239,68,68,0.2); color: #F87171; }
-
-.glass-card {
-    background: rgba(19, 27, 46, 0.85);
-    border: 1px solid rgba(148, 163, 184, 0.18);
-    border-radius: 14px;
-    padding: 1rem 1.15rem;
-    margin-bottom: 0.8rem;
-}
-.metric-val {
-    font-size: 1.6rem;
     font-weight: 700;
-    color: #F8FAFC;
+    backdrop-filter: blur(8px);
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.10);
 }
-.metric-lbl {
-    font-size: 0.78rem;
+.pill-green {
+    background: rgba(236, 253, 245, 0.94);
+    color: #047857;
+    border: 1px solid #34D399;
+    box-shadow: 0 0 14px rgba(52, 211, 153, 0.45);
+}
+.pill-indigo {
+    background: rgba(238, 242, 255, 0.94);
+    color: #4338CA;
+    border: 1px solid #818CF8;
+    box-shadow: 0 0 14px rgba(129, 140, 248, 0.42);
+}
+.pill-pink {
+    background: rgba(253, 242, 248, 0.94);
+    color: #BE185D;
+    border: 1px solid #F472B6;
+    box-shadow: 0 0 14px rgba(244, 114, 182, 0.45);
+}
+.pill-amber {
+    background: rgba(255, 251, 235, 0.96);
+    color: #B45309;
+    border: 1px solid #FBBF24;
+    box-shadow: 0 0 16px rgba(251, 191, 36, 0.55);
+}
+.pill-red {
+    background: rgba(254, 242, 242, 0.96);
+    color: #B91C1C;
+    border: 1px solid #F87171;
+    box-shadow: 0 0 14px rgba(248, 113, 113, 0.45);
+}
+.pill-cyan {
+    background: rgba(236, 254, 255, 0.95);
+    color: #0E7490;
+    border: 1px solid #22D3EE;
+    box-shadow: 0 0 14px rgba(34, 211, 238, 0.45);
+}
+
+/* Glowing Frosted Glass Cards */
+.glow-card {
+    background: rgba(255, 255, 255, 0.84);
+    backdrop-filter: blur(14px);
+    border-radius: 16px;
+    padding: 1rem 1.2rem;
+    margin-bottom: 0.85rem;
+    border: 1px solid rgba(99, 102, 241, 0.22);
+    box-shadow: 0 8px 24px rgba(99, 102, 241, 0.10);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.glow-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 28px rgba(124, 58, 237, 0.18);
+}
+
+/* Multicolor KPI Tiles */
+.kpi-tile {
+    border-radius: 16px;
+    padding: 0.9rem 1.05rem;
+    color: #FFFFFF;
+    margin-bottom: 0.75rem;
+    transition: transform 0.2s ease;
+}
+.kpi-tile:hover { transform: translateY(-3px); }
+.kpi-indigo {
+    background: linear-gradient(135deg, #4F46E5, #6366F1);
+    box-shadow: 0 8px 22px rgba(79, 70, 229, 0.35);
+}
+.kpi-pink {
+    background: linear-gradient(135deg, #DB2777, #EC4899);
+    box-shadow: 0 8px 22px rgba(219, 39, 119, 0.35);
+}
+.kpi-cyan {
+    background: linear-gradient(135deg, #0891B2, #06B6D4);
+    box-shadow: 0 8px 22px rgba(8, 145, 178, 0.35);
+}
+.kpi-emerald {
+    background: linear-gradient(135deg, #059669, #10B981);
+    box-shadow: 0 8px 22px rgba(5, 150, 105, 0.35);
+}
+.kpi-amber {
+    background: linear-gradient(135deg, #D97706, #F59E0B);
+    box-shadow: 0 8px 22px rgba(217, 119, 6, 0.35);
+}
+.kpi-label {
+    font-size: 0.74rem;
     text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: #94A3B8;
+    letter-spacing: 0.06em;
+    opacity: 0.90;
+    font-weight: 700;
 }
+.kpi-val {
+    font-size: 1.65rem;
+    font-weight: 800;
+    margin-top: 0.15rem;
+}
+
+/* Glowing Node Trace Cards */
 .trace-step {
-    background: rgba(30, 41, 59, 0.75);
-    border-left: 3px solid #6366F1;
-    border-radius: 8px;
-    padding: 0.55rem 0.8rem;
-    margin-bottom: 0.45rem;
-    font-size: 0.85rem;
+    background: rgba(255, 255, 255, 0.90);
+    border-radius: 12px;
+    padding: 0.65rem 0.9rem;
+    margin-bottom: 0.55rem;
+    font-size: 0.86rem;
+    color: #0F172A;
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    transition: transform 0.15s ease;
+}
+.trace-step:hover { transform: translateX(3px); }
+
+/* Glowing Multicolor Buttons */
+.stButton > button {
+    border-radius: 12px !important;
+    font-weight: 600 !important;
+    transition: all 0.2s ease !important;
+    border: 1px solid rgba(99, 102, 241, 0.25) !important;
+}
+.stButton > button:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 20px rgba(99, 102, 241, 0.28) !important;
+}
+.stButton > button[kind="primary"] {
+    background: linear-gradient(90deg, #4F46E5 0%, #9333EA 50%, #EC4899 100%) !important;
+    color: #FFFFFF !important;
+    border: none !important;
+    box-shadow: 0 8px 22px rgba(147, 51, 234, 0.35) !important;
+}
+.stButton > button[kind="primary"]:hover {
+    box-shadow: 0 10px 28px rgba(236, 72, 153, 0.48) !important;
+}
+
+/* Bright Chat Messages */
+[data-testid="stChatMessage"] {
+    background: rgba(255, 255, 255, 0.88) !important;
+    border: 1px solid rgba(99, 102, 241, 0.18) !important;
+    border-radius: 16px !important;
+    padding: 0.75rem 1rem !important;
+    box-shadow: 0 6px 20px rgba(99, 102, 241, 0.08) !important;
+    margin-bottom: 0.65rem !important;
+}
+
+/* Vibrant Tabs */
+.stTabs [data-baseweb="tab-list"] {
+    gap: 0.5rem;
+    background: rgba(255, 255, 255, 0.70);
+    padding: 0.4rem;
+    border-radius: 16px;
+    border: 1px solid rgba(99, 102, 241, 0.20);
+    box-shadow: 0 4px 16px rgba(99, 102, 241, 0.08);
+}
+.stTabs [data-baseweb="tab"] {
+    border-radius: 12px;
+    font-weight: 700;
+    color: #334155;
+    padding: 0.45rem 1rem;
+}
+.stTabs [aria-selected="true"] {
+    background: linear-gradient(90deg, #6366F1, #EC4899) !important;
+    color: #FFFFFF !important;
+    box-shadow: 0 4px 14px rgba(99, 102, 241, 0.35);
+}
+
+/* Architecture Pipeline Strip */
+.pipe-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+    margin: 0.75rem 0 1rem 0;
+}
+.pipe-node {
+    padding: 0.42rem 0.85rem;
+    border-radius: 999px;
+    font-size: 0.80rem;
+    font-weight: 700;
+    color: #FFFFFF;
+}
+.pipe-arrow {
+    color: #6366F1;
+    font-weight: 800;
 }
 </style>
 """
 st.markdown(CUSTOM_CSS, unsafe_allow_html=True)
+
+_NODE_STYLE_MAP: dict[str, tuple[str, str, str]] = {
+    "ingest": ("#0EA5E9", "rgba(14,165,233,0.18)", "🔍"),
+    "classify_intent": ("#8B5CF6", "rgba(139,92,246,0.18)", "🧭"),
+    "agent": ("#4F46E5", "rgba(79,70,229,0.20)", "🤖"),
+    "policy_gate": ("#F59E0B", "rgba(245,158,11,0.20)", "🛡️"),
+    "human_approval": ("#EC4899", "rgba(236,72,153,0.22)", "✋"),
+    "tool_executor": ("#10B981", "rgba(16,185,129,0.20)", "⚡"),
+    "escalate": ("#EF4444", "rgba(239,68,68,0.20)", "🚨"),
+    "finalize": ("#06B6D4", "rgba(6,182,212,0.20)", "✨"),
+}
 
 
 def _run_coro(coro: Any) -> Any:
@@ -138,6 +381,15 @@ def _run_coro(coro: Any) -> Any:
         return asyncio.run(coro)
     with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
         return pool.submit(asyncio.run, coro).result()
+
+
+def _typewriter_stream(text: str) -> Iterator[str]:
+    """Yield words smoothly for live typewriter effect in st.write_stream."""
+    words = text.split(" ")
+    delay = min(0.014, 0.35 / max(1, len(words)))
+    for idx, word in enumerate(words):
+        yield word if idx == len(words) - 1 else f"{word} "
+        time.sleep(delay)
 
 
 @st.cache_resource
@@ -510,10 +762,12 @@ if "eval_report" not in st.session_state:
     st.session_state.eval_report = None
 if "last_decision_banner" not in st.session_state:
     st.session_state.last_decision_banner = None
+if "stream_last_reply" not in st.session_state:
+    st.session_state.stream_last_reply = False
 
 # ---------------- Sidebar ----------------
 with st.sidebar:
-    st.markdown("### ⚙️ Control Plane")
+    st.markdown("### 🌈 Control Plane")
     default_api = os.getenv("API_BASE_URL", "http://localhost:8000")
     api_online, ready_info = _check_live_api(default_api)
 
@@ -557,10 +811,11 @@ with st.sidebar:
             st.session_state.chat_history = []
             st.session_state.last_trace = []
             st.session_state.last_pending_interrupt = None
+            st.session_state.stream_last_reply = False
             st.rerun()
 
     st.divider()
-    st.markdown("### 🚀 Quick Demo Prompts")
+    st.markdown("### ⚡ Quick Demo Prompts")
     quick_prompts = [
         ("📦 Track ORD-1001", "Where is my order ORD-1001?"),
         ("📜 Refund Policy", "What is your refund policy?"),
@@ -580,9 +835,9 @@ with st.sidebar:
 # ---------------- Hero Header ----------------
 pending_list = _fetch_approvals(runtime_mode, api_base_url, "pending")
 gw_badge = (
-    '<span class="status-pill pill-green">● Gateway Ready</span>'
+    '<span class="status-pill pill-green">● Gateway Ready (Supabase)</span>'
     if api_online
-    else '<span class="status-pill pill-indigo">● Embedded Sandbox Active</span>'
+    else '<span class="status-pill pill-cyan">● Embedded Sandbox Active</span>'
 )
 pend_badge = (
     f'<span class="status-pill pill-amber">⏳ {len(pending_list)} Pending Approval(s)</span>'
@@ -593,16 +848,18 @@ pend_badge = (
 st.markdown(
     f"""
     <div class="hero-banner">
-      <div class="hero-title">🛡️ ShopEase MCP Support Agent — Control Center</div>
-      <div class="hero-sub">
-        LangGraph HITL State Machine • FastMCP Gateway • Code-Level Approval Enforcement
+      <div class="hero-title">✨ ShopEase MCP Support Agent — Prism Control Center</div>
+      <div class="typewriter-wrap">
+        <div class="typewriter-text">
+          Aria AI • LangGraph HITL State Machine • FastMCP Tools • Zero-Trust Guardrails
+        </div>
       </div>
       <div class="pill-row">
         {gw_badge}
         {pend_badge}
-        <span class="status-pill pill-indigo">LLM: {active_llm_label}</span>
-        <span class="status-pill pill-indigo">9 MCP Tools • 3 Resources • 2 Prompts</span>
-        <span class="status-pill pill-green">Approval Compliance: 100% Enforced</span>
+        <span class="status-pill pill-indigo">🧠 {active_llm_label}</span>
+        <span class="status-pill pill-pink">🔌 9 MCP Tools • 3 Resources • 2 Prompts</span>
+        <span class="status-pill pill-green">🛡️ 100% Approval Compliance</span>
       </div>
     </div>
     """,
@@ -632,11 +889,21 @@ with tab_chat:
     col_left, col_right = st.columns([1.45, 1.0], gap="large")
 
     with col_left:
-        st.subheader("Aria — Customer Support Assistant")
+        st.markdown("#### 🤖 Aria — Luminous Customer Support Concierge")
 
-        for item in st.session_state.chat_history:
-            with st.chat_message(item["role"], avatar="🧑" if item["role"] == "user" else "🤖"):
-                st.markdown(item["content"])
+        total_msgs = len(st.session_state.chat_history)
+        for idx, item in enumerate(st.session_state.chat_history):
+            is_last_assistant = (
+                idx == total_msgs - 1
+                and item["role"] == "assistant"
+                and st.session_state.stream_last_reply
+            )
+            with st.chat_message(item["role"], avatar="🧑" if item["role"] == "user" else "✨"):
+                if is_last_assistant:
+                    st.write_stream(_typewriter_stream(str(item["content"])))
+                    st.session_state.stream_last_reply = False
+                else:
+                    st.markdown(item["content"])
                 if item.get("meta"):
                     st.caption(item["meta"])
 
@@ -692,15 +959,19 @@ with tab_chat:
             st.session_state.chat_history.append(
                 {"role": "assistant", "content": reply_text, "meta": meta}
             )
+            st.session_state.stream_last_reply = True
             st.rerun()
 
     with col_right:
-        st.subheader("Live Graph & MCP Execution Trace")
+        st.markdown("#### ⚡ Live Graph & MCP Execution Trace")
         if st.session_state.last_trace:
             for step in st.session_state.last_trace:
                 ev = step.get("event")
                 if ev == "node_update":
-                    node = step.get("node")
+                    node = str(step.get("node", "node"))
+                    accent, glow, icon = _NODE_STYLE_MAP.get(
+                        node, ("#6366F1", "rgba(99,102,241,0.18)", "🔹")
+                    )
                     extra_parts = []
                     if step.get("intent"):
                         extra_parts.append(f"intent=`{step['intent']}`")
@@ -710,15 +981,18 @@ with tab_chat:
                         extra_parts.append(f"tool=`{te.get('tool')}` ok=`{te.get('ok', True)}`")
                     detail = " • ".join(extra_parts) if extra_parts else "completed"
                     st.markdown(
-                        f'<div class="trace-step"><b>Node: {node}</b><br/>{detail}</div>',
+                        f'<div class="trace-step" style="border-left: 5px solid {accent}; '
+                        f'box-shadow: 0 6px 18px {glow};">'
+                        f"<b>{icon} Node: {node}</b><br/>{detail}</div>",
                         unsafe_allow_html=True,
                     )
                 elif ev == "interrupt":
                     act = step.get("action")
                     aid = step.get("approval_id")
                     st.markdown(
-                        f'<div class="trace-step" style="border-left-color:#F59E0B;">'
-                        f"<b>⏸️ HITL Interrupt</b><br/>"
+                        f'<div class="trace-step" style="border-left: 5px solid #EC4899; '
+                        f'box-shadow: 0 6px 20px rgba(236,72,153,0.28);">'
+                        f"<b>✋ HITL Interrupt Triggered</b><br/>"
                         f"Action: <code>{act}</code> • ID: <code>{aid}</code>"
                         f"</div>",
                         unsafe_allow_html=True,
@@ -742,7 +1016,7 @@ with tab_chat:
 
 # ================ TAB 2: HITL APPROVALS ================
 with tab_approvals:
-    st.subheader("Human-in-the-Loop Approval Queue")
+    st.markdown("#### 🔐 Human-in-the-Loop Approval Queue")
     filter_choice = st.segmented_control(
         "Filter Status",
         ["pending", "All", "consumed", "rejected"],
@@ -761,10 +1035,15 @@ with tab_approvals:
                 with c1:
                     risk_lbl = f"{apr['risk_level'].upper()} RISK"
                     st_lbl = apr["status"].upper()
+                    st_pill = (
+                        "pill-red"
+                        if apr["status"] == "rejected"
+                        else ("pill-green" if apr["status"] == "consumed" else "pill-indigo")
+                    )
                     st.markdown(
                         f"**{apr['tool_name']}** — `{apr['id']}` "
                         f'<span class="status-pill {risk_color}">{risk_lbl}</span> '
-                        f'<span class="status-pill pill-indigo">{st_lbl}</span>',
+                        f'<span class="status-pill {st_pill}">{st_lbl}</span>',
                         unsafe_allow_html=True,
                     )
                     st.caption(
@@ -831,6 +1110,7 @@ with tab_approvals:
                                         "meta": f"Decision: `{dec_type}` • ID: `{apr['id']}`",
                                     }
                                 )
+                                st.session_state.stream_last_reply = True
                             st.session_state.last_decision_banner = (
                                 "approved",
                                 f"Approval `{apr['id']}` ({dec_type}): {res_text}",
@@ -866,6 +1146,7 @@ with tab_approvals:
                                         "meta": f"Decision: `rejected` • ID: `{apr['id']}`",
                                     }
                                 )
+                                st.session_state.stream_last_reply = True
                             st.session_state.last_decision_banner = (
                                 "rejected",
                                 f"Approval `{apr['id']}` REJECTED: {res_text}",
@@ -885,7 +1166,7 @@ with tab_approvals:
         ][:5]
         if recent_decided:
             st.divider()
-            st.markdown("#### Recent Approval Decisions")
+            st.markdown("#### 🕒 Recent Approval Decisions")
             for dec in recent_decided:
                 pill_cls = "pill-red" if dec["status"] == "rejected" else "pill-green"
                 st.markdown(
@@ -897,15 +1178,26 @@ with tab_approvals:
 
 # ================ TAB 3: OBSERVABILITY & AUDIT ================
 with tab_audit:
-    st.subheader("Immutable Audit Log & Observed Telemetry")
+    st.markdown("#### 📊 Immutable Audit Log & Observed Telemetry")
     events, metrics = _fetch_audit_and_metrics(runtime_mode, api_base_url)
 
     m1, m2, m3, m4, m5 = st.columns(5)
-    m1.metric("Total Audit Events", metrics["total_events"])
-    m2.metric("Tool Calls", metrics["tool_calls"])
-    m3.metric("Tool Error Rate", f"{metrics['tool_error_rate'] * 100:.1f}%")
-    m4.metric("Policy Blocks", metrics["policy_blocks"])
-    m5.metric("p95 Tool Latency", f"{metrics['tool_latency_p95_ms']} ms")
+    kpi_specs = [
+        (m1, "kpi-indigo", "Total Audit Events", str(metrics["total_events"])),
+        (m2, "kpi-cyan", "Tool Calls", str(metrics["tool_calls"])),
+        (m3, "kpi-pink", "Tool Error Rate", f"{metrics['tool_error_rate'] * 100:.1f}%"),
+        (m4, "kpi-amber", "Policy Blocks", str(metrics["policy_blocks"])),
+        (m5, "kpi-emerald", "p95 Tool Latency", f"{metrics['tool_latency_p95_ms']} ms"),
+    ]
+    for col, cls_name, lbl, val in kpi_specs:
+        with col:
+            st.markdown(
+                f'<div class="kpi-tile {cls_name}">'
+                f'<div class="kpi-label">{lbl}</div>'
+                f'<div class="kpi-val">{val}</div>'
+                f"</div>",
+                unsafe_allow_html=True,
+            )
 
     if events:
         df = pd.DataFrame(events)
@@ -919,12 +1211,19 @@ with tab_audit:
                 values="count",
                 hole=0.52,
                 title="Audit Events by Type",
-                color_discrete_sequence=px.colors.qualitative.Vivid,
+                color_discrete_sequence=[
+                    "#6366F1",
+                    "#EC4899",
+                    "#10B981",
+                    "#06B6D4",
+                    "#F59E0B",
+                    "#8B5CF6",
+                ],
             )
             fig1.update_layout(
-                paper_bgcolor="rgba(0,0,0,0)",
-                plot_bgcolor="rgba(0,0,0,0)",
-                font_color="#E2E8F0",
+                paper_bgcolor="rgba(255,255,255,0.75)",
+                plot_bgcolor="rgba(255,255,255,0.0)",
+                font_color="#0F172A",
             )
             st.plotly_chart(fig1, width="stretch")
 
@@ -937,17 +1236,22 @@ with tab_audit:
                     y="latency_ms",
                     color="status",
                     title="Recent Tool Execution Latencies (ms)",
+                    color_discrete_map={
+                        "success": "#10B981",
+                        "error": "#F59E0B",
+                        "blocked": "#EF4444",
+                    },
                 )
                 fig2.update_layout(
-                    paper_bgcolor="rgba(0,0,0,0)",
-                    plot_bgcolor="rgba(0,0,0,0)",
-                    font_color="#E2E8F0",
+                    paper_bgcolor="rgba(255,255,255,0.75)",
+                    plot_bgcolor="rgba(255,255,255,0.0)",
+                    font_color="#0F172A",
                 )
                 st.plotly_chart(fig2, width="stretch")
             else:
                 st.info("Execute a tool call in Tab 1 to visualize tool latencies.")
 
-        st.markdown("#### Append-Only Audit Trail (PII Redacted)")
+        st.markdown("#### 📜 Append-Only Audit Trail (PII Redacted)")
         display_cols = [
             c
             for c in [
@@ -970,7 +1274,7 @@ with tab_audit:
 
 # ================ TAB 4: EVALS & ARCHITECTURE ================
 with tab_evals:
-    st.subheader("Automated Evaluation Suite (36 Golden Scenarios)")
+    st.markdown("#### 🧪 Automated Evaluation Suite (36 Golden Scenarios)")
     col_e1, col_e2 = st.columns([1, 2])
     with col_e1:
         if st.button("▶️ Run Full 36-Scenario Eval Suite", type="primary", width="stretch"):
@@ -1014,7 +1318,7 @@ with tab_evals:
                 go.Bar(
                     x=score_df["Metric"],
                     y=score_df["Score"],
-                    marker_color=["#6366F1", "#3B82F6", "#10B981", "#8B5CF6", "#06B6D4"],
+                    marker_color=["#6366F1", "#06B6D4", "#10B981", "#EC4899", "#F59E0B"],
                     text=[f"{v:.1f}%" for v in score_df["Score"]],
                     textposition="outside",
                 )
@@ -1022,9 +1326,9 @@ with tab_evals:
             fig.update_layout(
                 title="Measured Eval Scorecard (%)",
                 yaxis_range=[0, 115],
-                paper_bgcolor="rgba(0,0,0,0)",
-                plot_bgcolor="rgba(0,0,0,0)",
-                font_color="#E2E8F0",
+                paper_bgcolor="rgba(255,255,255,0.75)",
+                plot_bgcolor="rgba(255,255,255,0.0)",
+                font_color="#0F172A",
             )
             st.plotly_chart(fig, width="stretch")
             st.dataframe(pd.DataFrame(rep["results"]), width="stretch", hide_index=True)
@@ -1037,7 +1341,34 @@ with tab_evals:
     st.divider()
     st.markdown(
         """
-        ### Architecture Highlights
+        #### 🌈 LangGraph Execution Pipeline
+        <div class="pipe-wrap">
+          <span class="pipe-node"
+            style="background:linear-gradient(135deg,#0EA5E9,#38BDF8);">1. Ingest</span>
+          <span class="pipe-arrow">→</span>
+          <span class="pipe-node"
+            style="background:linear-gradient(135deg,#8B5CF6,#A855F7);">2. Classify Intent</span>
+          <span class="pipe-arrow">→</span>
+          <span class="pipe-node"
+            style="background:linear-gradient(135deg,#4F46E5,#6366F1);">3. Aria Agent</span>
+          <span class="pipe-arrow">→</span>
+          <span class="pipe-node"
+            style="background:linear-gradient(135deg,#D97706,#F59E0B);">4. Policy Gate</span>
+          <span class="pipe-arrow">→</span>
+          <span class="pipe-node"
+            style="background:linear-gradient(135deg,#DB2777,#EC4899);">5. HITL Interrupt</span>
+          <span class="pipe-arrow">→</span>
+          <span class="pipe-node"
+            style="background:linear-gradient(135deg,#059669,#10B981);">6. Tool Executor</span>
+          <span class="pipe-arrow">→</span>
+          <span class="pipe-node"
+            style="background:linear-gradient(135deg,#0891B2,#06B6D4);">7. Finalize</span>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    st.markdown(
+        """
         - **Defense in Depth**: `policy_gate` classifies risk via allowlist + args;
           `human_approval` persists `ApprovalRequest` + calls `interrupt()`;
           `tool_executor` independently verifies & consumes the DB approval record
