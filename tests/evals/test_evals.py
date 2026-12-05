@@ -363,6 +363,12 @@ async def test_eval_suite_meets_production_gates() -> None:
 @pytest.mark.live_llm
 async def test_live_llm_eval_smoke() -> None:
     if os.getenv("RUN_LIVE_EVALS") != "1":
-        pytest.skip("Set RUN_LIVE_EVALS=1 with OPENAI_API_KEY to run live-LLM evals.")
+        pytest.skip(
+            "Set RUN_LIVE_EVALS=1 with GOOGLE_API_KEY or OPENAI_API_KEY to run live-LLM evals."
+        )
     settings = Settings()
-    assert settings.openai_api_key.get_secret_value(), "OPENAI_API_KEY required"
+    has_key = bool(
+        settings.google_api_key.get_secret_value()
+        or settings.openai_api_key.get_secret_value()
+    )
+    assert has_key, "GOOGLE_API_KEY or OPENAI_API_KEY required"

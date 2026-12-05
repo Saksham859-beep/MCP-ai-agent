@@ -55,9 +55,11 @@ services:
       MCP_SERVER_URL: http://mcp-server:8001/mcp
       MCP_BEARER_TOKEN: ${MCP_BEARER_TOKEN:-change-me-mcp-bearer-token}
       JWT_SECRET: ${JWT_SECRET:-change-me-super-secret-jwt-key-at-least-32-chars}
+      LLM_PROVIDER: ${LLM_PROVIDER:-auto}
+      GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
-      LLM_MODEL: ${LLM_MODEL:-gpt-4o-mini}
+      LLM_MODEL: ${LLM_MODEL:-gemini-3.5-flash-lite}
       LANGSMITH_TRACING: ${LANGSMITH_TRACING:-false}
       LANGSMITH_API_KEY: ${LANGSMITH_API_KEY:-}
     ports:
@@ -86,6 +88,10 @@ services:
       API_BASE_URL: http://api:8000
       STREAMLIT_API_KEY: ${STREAMLIT_API_KEY:-dev-customer-key}
       STREAMLIT_APPROVER_KEY: ${STREAMLIT_APPROVER_KEY:-dev-approver-key}
+      LLM_PROVIDER: ${LLM_PROVIDER:-auto}
+      GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-gemini-3.5-flash-lite}
     ports:
       - "8501:8501"
     depends_on:

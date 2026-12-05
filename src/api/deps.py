@@ -7,6 +7,7 @@ from typing import Any
 
 from fastapi import Request
 from langchain_core.language_models import BaseChatModel
+from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_openai import ChatOpenAI
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph.state import CompiledStateGraph
@@ -35,18 +36,49 @@ class AppContainer:
     rate_limiter: SlidingWindowRateLimiter
 
 
+def describe_chat_model(settings: Settings) -> str:
+    """Return human-readable label for the active LLM backend."""
+    provider = settings.llm_provider.lower()
+    g_key = settings.google_api_key.get_secret_value().strip()
+    o_key = settings.openai_api_key.get_secret_value().strip()
+
+    if provider == "demo":
+        return "Offline Demo LLM"
+    if provider in {"auto", "gemini"} and g_key and g_key != "your-google-gemini-api-key":
+        return f"Gemini ({settings.llm_model})"
+    if provider in {"auto", "openai"} and o_key and o_key != "sk-your-openai-api-key":
+        return f"OpenAI ({settings.llm_model})"
+    return "Offline Demo LLM"
+
+
 def build_chat_model(settings: Settings) -> BaseChatModel:
-    """Instantiate ChatOpenAI if configured, otherwise offline DemoSupportChatModel."""
-    raw_key = settings.openai_api_key.get_secret_value().strip()
-    if raw_key and raw_key != "sk-your-openai-api-key":
+    """Instantiate Gemini, OpenAI, or offline DemoSupportChatModel based on settings."""
+    provider = settings.llm_provider.lower()
+    g_key = settings.google_api_key.get_secret_value().strip()
+    o_key = settings.openai_api_key.get_secret_value().strip()
+
+    if provider == "demo":
+        return DemoSupportChatModel()
+
+    if provider in {"auto", "gemini"} and g_key and g_key != "your-google-gemini-api-key":
+        model_name = settings.llm_model or "gemini-3.5-flash-lite"
+        if model_name == "gpt-4o-mini":
+            model_name = "gemini-3.5-flash-lite"
+        return ChatGoogleGenerativeAI(
+            model=model_name,
+            google_api_key=SecretStr(g_key),
+        )
+
+    if provider in {"auto", "openai"} and o_key and o_key != "sk-your-openai-api-key":
         kwargs: dict[str, Any] = {
             "model": settings.llm_model,
             "temperature": settings.llm_temperature,
-            "api_key": SecretStr(raw_key),
+            "api_key": SecretStr(o_key),
         }
         if settings.openai_base_url:
             kwargs["base_url"] = settings.openai_base_url
         return ChatOpenAI(**kwargs)
+
     return DemoSupportChatModel()
 
 

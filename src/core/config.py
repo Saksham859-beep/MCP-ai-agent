@@ -48,9 +48,11 @@ class Settings(BaseSettings):
     rate_limit_per_minute: int = 60
 
     # LLM
+    llm_provider: str = "auto"
+    google_api_key: SecretStr = SecretStr("")
     openai_api_key: SecretStr = SecretStr("")
     openai_base_url: str = ""
-    llm_model: str = "gpt-4o-mini"
+    llm_model: str = "gemini-3.5-flash-lite"
     llm_temperature: float = 0.0
 
     # LangSmith

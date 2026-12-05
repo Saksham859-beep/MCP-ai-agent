@@ -31,11 +31,11 @@ from sqlalchemy import select  # noqa: E402
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker  # noqa: E402
 from tests.evals.test_evals import load_eval_dataset, run_eval_suite  # noqa: E402
 
-from src.agent.demo_llm import DemoSupportChatModel  # noqa: E402
 from src.agent.graph import AgentGraphDeps, build_support_graph  # noqa: E402
 from src.agent.mcp_client import InProcessFastMCPBackend, SupportMCPClient  # noqa: E402
 from src.agent.policy import ALLOWED_TOOLS  # noqa: E402
 from src.agent.state import AgentState  # noqa: E402
+from src.api.deps import build_chat_model, describe_chat_model  # noqa: E402
 from src.core.audit import AuditRepository  # noqa: E402
 from src.core.config import Settings  # noqa: E402
 from src.core.db import create_engine_and_sessionmaker, init_db  # noqa: E402
@@ -140,10 +140,11 @@ def _run_coro(coro: Any) -> Any:
 
 
 @st.cache_resource
-def _get_embedded_runtime() -> dict[str, Any]:
-    """Initialize an in-process SQLite + FastMCP + LangGraph sandbox for standalone UI use."""
+def _get_embedded_runtime(llm_provider: str = "auto") -> dict[str, Any]:
+    """Initialize an in-process SQLite + FastMCP + LangGraph runtime."""
 
     async def _init() -> dict[str, Any]:
+        settings = Settings(llm_provider=llm_provider)
         engine, _ = create_engine_and_sessionmaker("sqlite+aiosqlite:///:memory:")
         await init_db(engine)
         factory = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
@@ -156,14 +157,15 @@ def _get_embedded_runtime() -> dict[str, Any]:
         tools = await mcp_client.build_langchain_tools(allowlist=set(ALLOWED_TOOLS))
         audit_repo = AuditRepository(factory)
         checkpointer = InMemorySaver()
+        llm = build_chat_model(settings)
         graph = build_support_graph(
             AgentGraphDeps(
-                llm=DemoSupportChatModel(),
+                llm=llm,
                 tools=tools,
                 mcp_client=mcp_client,
                 session_factory=factory,
                 audit_repo=audit_repo,
-                settings=Settings(),
+                settings=settings,
             ),
             checkpointer=checkpointer,
         )
@@ -174,6 +176,7 @@ def _get_embedded_runtime() -> dict[str, Any]:
             "discovery": discovery,
             "audit_repo": audit_repo,
             "graph": graph,
+            "llm_label": describe_chat_model(settings),
         }
 
     return dict(_run_coro(_init()))
@@ -259,7 +262,7 @@ def _send_chat_message(
         }
 
     # Embedded Sandbox Mode
-    rt = _get_embedded_runtime()
+    rt = _get_embedded_runtime(st.session_state.get("llm_provider_choice", "auto"))
     graph = rt["graph"]
 
     async def _invoke() -> dict[str, Any]:
@@ -327,7 +330,7 @@ def _fetch_approvals(mode: str, api_base: str, status_filter: str | None) -> lis
         )
         return list(resp.json()) if resp.status_code == 200 else []
 
-    rt = _get_embedded_runtime()
+    rt = _get_embedded_runtime(st.session_state.get("llm_provider_choice", "auto"))
     factory: async_sessionmaker[AsyncSession] = rt["session_factory"]
 
     async def _load() -> list[dict[str, Any]]:
@@ -378,7 +381,7 @@ def _submit_approval_decision(
         )
         return dict(resp.json()) if resp.status_code == 200 else {"error": resp.text}
 
-    rt = _get_embedded_runtime()
+    rt = _get_embedded_runtime(st.session_state.get("llm_provider_choice", "auto"))
     factory: async_sessionmaker[AsyncSession] = rt["session_factory"]
     graph = rt["graph"]
     audit_repo: AuditRepository = rt["audit_repo"]
@@ -450,7 +453,7 @@ def _fetch_audit_and_metrics(
         metrics = dict(mt_r.json()) if mt_r.status_code == 200 else compute_audit_metrics(events)
         return events, metrics
 
-    rt = _get_embedded_runtime()
+    rt = _get_embedded_runtime(st.session_state.get("llm_provider_choice", "auto"))
     audit_repo: AuditRepository = rt["audit_repo"]
     events = list(_run_coro(audit_repo.list_events(limit=200)))
     return events, compute_audit_metrics(events)
@@ -481,6 +484,17 @@ with st.sidebar:
     )
     runtime_mode = st.radio("Execution Mode", mode_options, index=0)
     api_base_url = st.text_input("FastAPI Base URL", value=default_api)
+
+    env_settings = Settings()
+    detected_llm = describe_chat_model(env_settings)
+    llm_choice = st.selectbox(
+        "LLM Backend",
+        ["auto", "demo"],
+        index=0 if env_settings.llm_provider.lower() != "demo" else 1,
+        format_func=lambda v: f"Auto ({detected_llm})" if v == "auto" else "Offline Demo LLM",
+    )
+    st.session_state.llm_provider_choice = llm_choice
+    active_llm_label = describe_chat_model(Settings(llm_provider=llm_choice))
 
     st.divider()
     st.markdown("### 👤 Customer Context")
@@ -546,6 +560,7 @@ st.markdown(
       <div class="pill-row">
         {gw_badge}
         {pend_badge}
+        <span class="status-pill pill-indigo">LLM: {active_llm_label}</span>
         <span class="status-pill pill-indigo">9 MCP Tools • 3 Resources • 2 Prompts</span>
         <span class="status-pill pill-green">Approval Compliance: 100% Enforced</span>
       </div>

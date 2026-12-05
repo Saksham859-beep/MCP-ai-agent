@@ -4,12 +4,16 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from streamlit.testing.v1 import AppTest
 
 APP_PATH = Path(__file__).resolve().parents[2] / "src" / "ui" / "app.py"
 
 
-def test_streamlit_app_renders_and_runs_interactive_flows() -> None:
+def test_streamlit_app_renders_and_runs_interactive_flows(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("LLM_PROVIDER", "demo")
     at = AppTest.from_file(APP_PATH, default_timeout=20)
     at.run()
     assert not at.exception

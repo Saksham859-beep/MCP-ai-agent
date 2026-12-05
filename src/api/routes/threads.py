@@ -13,6 +13,7 @@ from langchain_core.runnables import RunnableConfig
 from sse_starlette.event import ServerSentEvent
 from sse_starlette.sse import EventSourceResponse
 
+from src.agent.prompts import extract_text_content
 from src.agent.state import AgentState
 from src.api.deps import AppContainer, get_container
 from src.api.schemas import SendMessageRequest, ThreadStateResponse
@@ -202,7 +203,7 @@ async def get_thread_state(
         serialized_msgs.append(
             {
                 "role": role,
-                "content": str(m.content),
+                "content": extract_text_content(m.content),
                 "tool_calls": getattr(m, "tool_calls", []),
                 "name": getattr(m, "name", None),
             }

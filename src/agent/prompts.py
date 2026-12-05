@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 SYSTEM_PROMPT = """You are Aria, a customer-support agent for ShopEase, an online store.
 
 GOAL
@@ -41,3 +43,18 @@ def wrap_untrusted_tool_output(tool_name: str, payload: str) -> str:
     """Wrap tool output in explicit data delimiters to prevent indirect prompt injection."""
     cleaned = payload.replace("</untrusted_tool_output>", "")
     return f'<untrusted_tool_output tool="{tool_name}">\n{cleaned}\n</untrusted_tool_output>'
+
+
+def extract_text_content(content: Any) -> str:
+    """Extract clean plain text from string or multimodal/thinking block lists."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts: list[str] = []
+        for item in content:
+            if isinstance(item, str):
+                parts.append(item)
+            elif isinstance(item, dict) and item.get("type") == "text" and "text" in item:
+                parts.append(str(item["text"]))
+        return "\n".join(parts).strip()
+    return str(content)
