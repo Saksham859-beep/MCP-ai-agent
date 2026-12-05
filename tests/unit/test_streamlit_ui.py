@@ -66,3 +66,16 @@ def test_streamlit_app_renders_and_runs_interactive_flows(
     assert not at.exception
     updated_texts = [md.value for msg in at.chat_message for md in msg.markdown]
     assert any("cancelled" in t.lower() for t in updated_texts)
+
+    # 7. Add a custom customer name via sidebar popover and check Active Customer dropdown.
+    at.sidebar.text_input(key="new_cust_name").set_value("Saksham Jain")
+    at.sidebar.text_input(key="new_cust_email").set_value("saksham@example.com")
+    add_btn = next(b for b in at.sidebar.button if "Add to Active Customers" in b.label)
+    add_btn.click().run()
+    assert not at.exception
+    cust_select = next(
+        s for s in at.sidebar.selectbox if "Active Customer" in (s.label or "")
+    )
+    assert any("Saksham Jain" in opt for opt in cust_select.options)
+    assert "Saksham Jain" in str(cust_select.value)
+

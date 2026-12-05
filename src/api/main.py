@@ -17,6 +17,7 @@ from src.agent.mcp_client import SupportMCPClient
 from src.api.deps import AppContainer, build_app_container
 from src.api.routes.approvals import router as approvals_router
 from src.api.routes.audit import router as audit_router
+from src.api.routes.customers import router as customers_router
 from src.api.routes.health import router as health_router
 from src.api.routes.threads import router as threads_router
 from src.core.config import Settings, get_settings
@@ -76,6 +77,7 @@ def create_app(container_override: AppContainer | None = None) -> FastAPI:
     )
 
     app.include_router(health_router)
+    app.include_router(customers_router)
     app.include_router(threads_router)
     app.include_router(approvals_router)
     app.include_router(audit_router)

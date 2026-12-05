@@ -10,6 +10,7 @@ import sys
 import time
 import uuid
 from collections.abc import Iterator
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, cast
 
@@ -41,7 +42,7 @@ from src.api.deps import build_chat_model, describe_chat_model  # noqa: E402
 from src.core.audit import AuditRepository  # noqa: E402
 from src.core.config import Settings  # noqa: E402
 from src.core.db import create_engine_and_sessionmaker, init_db  # noqa: E402
-from src.core.models import ApprovalRequest  # noqa: E402
+from src.core.models import ApprovalRequest, Customer, Order, Ticket  # noqa: E402
 from src.core.telemetry import (  # noqa: E402
     compute_audit_metrics,
     configure_langsmith,
@@ -702,7 +703,7 @@ def _get_embedded_runtime(llm_provider: str = "auto") -> dict[str, Any]:
 
 
 def _api_headers(role: str = "customer", customer_id: str = "cust_101") -> dict[str, str]:
-    if role == "approver":
+    if role == "approver" or customer_id != "cust_101":
         key = os.getenv("STREAMLIT_APPROVER_KEY", "dev-approver-key")
         return {"X-API-Key": key}
     key = os.getenv("STREAMLIT_API_KEY", "dev-customer-key")
@@ -1015,6 +1016,153 @@ def _fetch_audit_and_metrics(
     return events, compute_audit_metrics(events)
 
 
+def _fetch_directory(mode: str, api_base: str) -> dict[str, list[dict[str, Any]]]:
+    if mode == "Live FastAPI Gateway":
+        try:
+            resp = httpx.get(
+                f"{api_base.rstrip('/')}/v1/customers",
+                headers=_api_headers("approver"),
+                timeout=5.0,
+            )
+            if resp.status_code == 200:
+                return dict(resp.json())
+        except Exception:
+            pass
+
+    rt = _get_embedded_runtime(st.session_state.get("llm_provider_choice", "auto"))
+    factory: async_sessionmaker[AsyncSession] = rt["session_factory"]
+
+    async def _load_dir() -> dict[str, list[dict[str, Any]]]:
+        async with factory() as session:
+            customers = (await session.scalars(select(Customer).order_by(Customer.id))).all()
+            orders = (await session.scalars(select(Order).order_by(Order.id))).all()
+            tickets = (await session.scalars(select(Ticket).order_by(Ticket.id))).all()
+            return {
+                "customers": [
+                    {"id": c.id, "name": c.name, "email": c.email, "tier": c.tier}
+                    for c in customers
+                ],
+                "orders": [
+                    {
+                        "id": o.id,
+                        "customer_id": o.customer_id,
+                        "status": o.status,
+                        "total_amount": float(o.total_amount),
+                    }
+                    for o in orders
+                ],
+                "tickets": [
+                    {
+                        "id": t.id,
+                        "customer_id": t.customer_id,
+                        "order_id": t.order_id,
+                        "subject": t.subject,
+                        "status": t.status,
+                    }
+                    for t in tickets
+                ],
+            }
+
+    return dict(_run_coro(_load_dir()))
+
+
+def _create_customer_record(
+    *,
+    mode: str,
+    api_base: str,
+    name: str,
+    email: str,
+    tier: str,
+    create_starter_order: bool,
+    starter_amount: float,
+) -> dict[str, Any]:
+    if mode == "Live FastAPI Gateway":
+        resp = httpx.post(
+            f"{api_base.rstrip('/')}/v1/customers",
+            headers=_api_headers("approver"),
+            json={
+                "name": name,
+                "email": email,
+                "tier": tier,
+                "create_starter_order": create_starter_order,
+                "starter_order_amount": starter_amount,
+            },
+            timeout=10.0,
+        )
+        if resp.status_code == 201:
+            return dict(resp.json())
+        return {"error": resp.text}
+
+    rt = _get_embedded_runtime(st.session_state.get("llm_provider_choice", "auto"))
+    factory: async_sessionmaker[AsyncSession] = rt["session_factory"]
+
+    async def _create() -> dict[str, Any]:
+        async with factory() as session:
+            existing = await session.scalar(select(Customer).where(Customer.email == email.strip()))
+            if existing is not None:
+                return {"error": f"Customer with email '{email}' already exists."}
+            cust_id = f"cust_{uuid.uuid4().hex[:6]}"
+            customer = Customer(
+                id=cust_id,
+                name=name.strip(),
+                email=email.strip(),
+                tier=tier,
+            )
+            session.add(customer)
+            await session.flush()
+
+            ord_id: str | None = None
+            tkt_id: str | None = None
+            if create_starter_order:
+                sfx = uuid.uuid4().hex[:4].upper()
+                ord_id = f"ORD-{sfx}"
+                tkt_id = f"TKT-{sfx}"
+                session.add(
+                    Order(
+                        id=ord_id,
+                        customer_id=cust_id,
+                        status="processing",
+                        total_amount=Decimal(f"{starter_amount:.2f}"),
+                        refunded_amount=Decimal("0.00"),
+                        currency="USD",
+                        shipping_address="100 Innovation Way, Austin, TX 78701",
+                        items_json=[
+                            {
+                                "sku": "PRO-100",
+                                "name": "ShopEase Starter Bundle",
+                                "qty": 1,
+                                "price": starter_amount,
+                            }
+                        ],
+                    )
+                )
+                await session.flush()
+                session.add(
+                    Ticket(
+                        id=tkt_id,
+                        customer_id=cust_id,
+                        order_id=ord_id,
+                        subject=f"Welcome support ticket for {customer.name}",
+                        status="open",
+                        priority="medium",
+                        notes=[],
+                    )
+                )
+            await session.commit()
+            return {
+                "customer": {
+                    "id": customer.id,
+                    "name": customer.name,
+                    "email": customer.email,
+                    "tier": customer.tier,
+                },
+                "order_id": ord_id,
+                "ticket_id": tkt_id,
+            }
+
+    return dict(_run_coro(_create()))
+
+
 # ---------------- Session State Initialization ----------------
 if "thread_id" not in st.session_state:
     st.session_state.thread_id = f"th-ui-{uuid.uuid4().hex[:6]}"
@@ -1079,26 +1227,44 @@ with st.sidebar:
     active_llm_label = describe_chat_model(Settings(llm_provider=llm_choice))
 
     st.markdown('<div class="sb-sec-title">👤 Customer Identity</div>', unsafe_allow_html=True)
-    customer_choice = st.selectbox(
-        "Active Customer",
-        ["cust_101 — Aarav Mehta (VIP)", "cust_102 — Maya Lin (Standard)"],
-    )
-    customer_id = customer_choice.split(" — ")[0]
-    ticket_id = st.selectbox(
-        "Linked Ticket (optional)",
-        ["TKT-5001", "TKT-5002", "TKT-5003", ""],
-    )
+    directory = _fetch_directory(runtime_mode, api_base_url)
+    dir_customers = directory.get("customers") or SEED_CUSTOMERS
+    dir_orders = directory.get("orders") or SEED_ORDERS
+    dir_tickets = directory.get("tickets") or SEED_TICKETS
 
-    cust_orders = [o for o in SEED_ORDERS if o["customer_id"] == customer_id]
-    cust_tickets = [t for t in SEED_TICKETS if t["customer_id"] == customer_id]
-    tier_badge = "👑 VIP TIER" if customer_id == "cust_101" else "⭐ STANDARD"
-    tier_color = "#7C3AED" if customer_id == "cust_101" else "#0891B2"
+    customer_labels = [
+        f"{c['id']} — {c['name']} ({str(c.get('tier', 'standard')).upper()})"
+        for c in dir_customers
+    ]
+    default_idx = 0
+    preferred_cid = st.session_state.get("selected_customer_id")
+    if preferred_cid:
+        for idx, lbl in enumerate(customer_labels):
+            if lbl.startswith(f"{preferred_cid} —"):
+                default_idx = idx
+                break
+
+    customer_choice = st.selectbox("Active Customer", customer_labels, index=default_idx)
+    customer_id = customer_choice.split(" — ")[0]
+    st.session_state.selected_customer_id = customer_id
+
+    cust_orders = [o for o in dir_orders if o["customer_id"] == customer_id]
+    cust_tickets = [t for t in dir_tickets if t["customer_id"] == customer_id]
+    other_tickets = [t for t in dir_tickets if t["customer_id"] != customer_id]
+    ticket_options = [t["id"] for t in cust_tickets] + [""] + [t["id"] for t in other_tickets]
+    ticket_id = st.selectbox("Linked Ticket (optional)", ticket_options)
+
+    active_cust_obj = next((c for c in dir_customers if c["id"] == customer_id), None)
+    active_cust_name = active_cust_obj["name"] if active_cust_obj else customer_id
+    active_tier = str(active_cust_obj.get("tier", "standard")).lower() if active_cust_obj else "vip"
+    tier_badge = "👑 VIP TIER" if active_tier == "vip" else "⭐ STANDARD"
+    tier_color = "#7C3AED" if active_tier == "vip" else "#0891B2"
     st.markdown(
         f"""
         <div class="sb-profile-card">
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <span style="font-weight:800;font-size:0.84rem;color:#0F172A;">
-              {customer_choice.split(" — ")[1].split(" (")[0]}
+              {active_cust_name}
             </span>
             <span style="font-size:0.70rem;font-weight:800;color:#FFFFFF;
               background:{tier_color};padding:0.15rem 0.5rem;border-radius:999px;">
@@ -1112,6 +1278,50 @@ with st.sidebar:
         """,
         unsafe_allow_html=True,
     )
+
+    with st.popover("➕ Add Customer / Your Name", width="stretch"):
+        st.markdown("##### Register New Customer")
+        new_c_name = st.text_input("Full Name", placeholder="Saksham Jain", key="new_cust_name")
+        new_c_email = st.text_input(
+            "Email", placeholder="saksham@example.com", key="new_cust_email"
+        )
+        new_c_tier = st.selectbox("Tier", ["vip", "standard"], key="new_cust_tier")
+        new_c_order = st.checkbox(
+            "Also create a starter order & ticket", value=True, key="new_cust_order"
+        )
+        new_c_amt = st.number_input(
+            "Starter Order Total ($)", min_value=10.0, value=149.99, step=10.0, key="new_cust_amt"
+        )
+        if st.button("✨ Add to Active Customers", type="primary", width="stretch"):
+            if not new_c_name.strip() or "@" not in new_c_email:
+                st.error("Please enter a valid name and email address.")
+            else:
+                created = _create_customer_record(
+                    mode=runtime_mode,
+                    api_base=api_base_url,
+                    name=new_c_name.strip(),
+                    email=new_c_email.strip(),
+                    tier=new_c_tier,
+                    create_starter_order=new_c_order,
+                    starter_amount=float(new_c_amt),
+                )
+                if created.get("error"):
+                    st.error(created["error"])
+                else:
+                    cid = created["customer"]["id"]
+                    st.session_state.selected_customer_id = cid
+                    st.session_state.thread_id = f"th-ui-{uuid.uuid4().hex[:6]}"
+                    st.session_state.chat_history = []
+                    st.session_state.last_trace = []
+                    st.session_state.last_pending_interrupt = None
+                    order_note = (
+                        f" + Order {created['order_id']}" if created.get("order_id") else ""
+                    )
+                    st.session_state.pending_toast = (
+                        f"Added {new_c_name.strip()} ({cid}){order_note}!",
+                        "🎉",
+                    )
+                    st.rerun()
 
     col_t1, col_t2 = st.columns([2.1, 1])
     with col_t1:
@@ -1203,7 +1413,7 @@ with cur_c1:
     if st.button("🔮 Tour Aria's AI Brain", width="stretch", key="btn_brain_tour"):
         _show_brain_tour_dialog(active_llm_label, api_online)
 with cur_c2, st.popover("🔍 Peek Live ShopEase Data", width="stretch"):
-    st.markdown("##### 👥 Seeded Customers & Orders")
+    st.markdown("##### 👥 Live Customers & Orders")
     st.dataframe(
         pd.DataFrame(
             [
@@ -1213,15 +1423,15 @@ with cur_c2, st.popover("🔍 Peek Live ShopEase Data", width="stretch"):
                     "Status": o["status"],
                     "Total": f"${o['total_amount']}",
                 }
-                for o in SEED_ORDERS
+                for o in dir_orders
             ]
         ),
         width="stretch",
         hide_index=True,
     )
     st.caption(
-        f"Customers: {', '.join(c['id'] for c in SEED_CUSTOMERS)} • "
-        f"Tickets: {', '.join(t['id'] for t in SEED_TICKETS)}"
+        f"Customers: {', '.join(c['id'] for c in dir_customers)} • "
+        f"Tickets: {', '.join(t['id'] for t in dir_tickets)}"
     )
 with cur_c3, st.popover("🛡️ Can You Hack Aria?", width="stretch"):
     st.markdown("##### Prompt Injection Challenge")

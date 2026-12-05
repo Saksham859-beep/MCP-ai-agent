@@ -198,3 +198,57 @@ async def test_sse_order_lookup_and_hitl_restart_flow(
         ord_1002 = await session.scalar(select(Order).where(Order.id == "ORD-1002"))
         assert ord_1003 is not None and float(ord_1003.refunded_amount) == 75.0
         assert ord_1002 is not None and ord_1002.status == "processing"
+
+
+async def test_customer_directory_and_creation(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    app = await _make_test_app(session_factory)
+    async with app.router.lifespan_context(app):
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            # Customer key can read directory, but cannot create new customers (403).
+            dir_resp = await client.get(
+                "/v1/customers",
+                headers={"X-API-Key": "dev-customer-key"},
+            )
+            assert dir_resp.status_code == 200
+            initial = dir_resp.json()
+            assert any(c["id"] == "cust_101" for c in initial["customers"])
+
+            forbidden = await client.post(
+                "/v1/customers",
+                headers={"X-API-Key": "dev-customer-key"},
+                json={"name": "Saksham Jain", "email": "saksham@example.com"},
+            )
+            assert forbidden.status_code == 403
+
+            # Approver key creates a new customer with starter order & ticket.
+            created = await client.post(
+                "/v1/customers",
+                headers={"X-API-Key": "dev-approver-key"},
+                json={
+                    "name": "Saksham Jain",
+                    "email": "saksham@example.com",
+                    "tier": "vip",
+                    "create_starter_order": True,
+                    "starter_order_amount": 129.0,
+                },
+            )
+            assert created.status_code == 201
+            payload = created.json()
+            assert payload["customer"]["name"] == "Saksham Jain"
+            assert payload["customer"]["tier"] == "vip"
+            assert payload["order_id"] is not None
+            assert payload["ticket_id"] is not None
+
+            refreshed = await client.get(
+                "/v1/customers",
+                headers={"X-API-Key": "dev-approver-key"},
+            )
+            assert refreshed.status_code == 200
+            ref_body = refreshed.json()
+            assert any(c["name"] == "Saksham Jain" for c in ref_body["customers"])
+            assert any(o["id"] == payload["order_id"] for o in ref_body["orders"])
+            assert any(t["id"] == payload["ticket_id"] for t in ref_body["tickets"])
+
